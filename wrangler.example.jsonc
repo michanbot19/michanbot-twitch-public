@@ -1,0 +1,83 @@
+{
+  // TEMPLATE ONLY.
+  // - CLI workflow: run `npm run setup` to create a local, git-ignored `wrangler.jsonc`.
+  // - Browser workflow: copy this file to `wrangler.jsonc` inside your own PRIVATE GitHub repo.
+  // Replace every resource placeholder below with your own Cloudflare resources. Never put secrets here.
+  "name": "your-twitch-worker",
+  "keep_vars": true,
+  "main": "src/worker.ts",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2026-11-07",
+  "triggers": {
+    "crons": [
+      "* * * * *",
+      "0 0 * * *"
+    ]
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": false,
+      "persist": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "services": [
+    {
+      "binding": "MICHANBOT_BRAIN",
+      "service": "your-brain-worker"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "MICHANBOT_QUEUE",
+        "queue": "your-brain-queue"
+      }
+    ]
+  },
+  "kv_namespaces": [
+    {
+      "id": "REPLACE_WITH_YOUR_32_CHARACTER_KV_NAMESPACE_ID",
+      "binding": "MICHANBOT_TOKENS"
+    },
+    {
+      "id": "REPLACE_WITH_YOUR_32_CHARACTER_KV_NAMESPACE_ID",
+      "binding": "TWITCH_CONFIG"
+    }
+  ],
+  "vars": {
+    // Recommended (/setup browser wizard mode): leave the 5 optional Twitch account
+    // and OAuth redirect vars below omitted so `/setup` and `/admin` manage them in
+    // `TWITCH_CONFIG` KV and auto-detect `https://<your-worker-host>/oauth/callback`.
+    //
+    // Optional (manual Wrangler-managed identity): uncomment and fill ALL four
+    // `TWITCH_BROADCASTER_*` / `TWITCH_BOT_*` vars (and optionally `TWITCH_REDIRECT_URI`).
+    // Explicit Wrangler vars take precedence over KV, and `npm run deploy:check` rejects
+    // placeholder or partial values. Either way, keep `michanbot-brain`'s `vars.BOT_LOGIN`
+    // aligned with your Twitch Bot Account's lowercase login.
+    // "TWITCH_BROADCASTER_ID": "REPLACE_WITH_BROADCASTER_NUMERIC_ID",
+    // "TWITCH_BROADCASTER_LOGIN": "replace_with_channel_login",
+    // "TWITCH_BOT_ID": "REPLACE_WITH_BOT_NUMERIC_ID",
+    // "TWITCH_BOT_LOGIN": "replace_with_bot_login",
+    // "TWITCH_REDIRECT_URI": "https://your-twitch-worker.your-subdomain.workers.dev/oauth/callback",
+    "MODULE_DELIVERY": "twitch-api",
+    "MODULE_REMINDERS": "native",
+    "REMINDER_LANGUAGE": "English"
+  },
+  "d1_databases": [
+    {
+      "binding": "TWITCH_REMINDERS_DB",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_UUID"
+    }
+  ]
+}

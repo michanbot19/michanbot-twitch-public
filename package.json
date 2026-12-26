@@ -1,0 +1,38 @@
+{
+  "name": "michanbot-twitch",
+  "version": "0.0.0",
+  "description": "Twitch EventSub, OAuth, chat delivery, emote replies, follower greetings, and break reminders adapter Worker for MiChanBot.",
+  "license": "MIT",
+  "private": true,
+  "homepage": "https://github.com/michanbot19/michanbot-twitch-public#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/michanbot19/michanbot-twitch-public.git"
+  },
+  "bugs": {
+    "url": "https://github.com/michanbot19/michanbot-twitch-public/issues"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "deploy": "node scripts/check-config.mjs && wrangler deploy --config wrangler.jsonc",
+    "deploy:check": "node scripts/check-config.mjs && wrangler deploy --dry-run --config wrangler.jsonc",
+    "dev": "node scripts/check-config.mjs && wrangler dev --config wrangler.jsonc",
+    "start": "npm run dev",
+    "test": "node --test test/*.test.js test/*.test.mjs",
+    "typecheck": "wrangler types --config wrangler.example.jsonc && tsc --noEmit",
+    "setup:fork": "node scripts/setup-fork.mjs",
+    "check:fork": "node scripts/check-fork-config.mjs",
+    "dev:fork": "npm run check:fork && wrangler dev --config wrangler.fork.jsonc",
+    "typecheck:fork": "npm run check:fork && wrangler types --config wrangler.fork.jsonc && tsc --noEmit",
+    "dry-run:fork": "npm run check:fork && wrangler deploy --dry-run --config wrangler.fork.jsonc",
+    "deploy:fork": "npm run check:fork && wrangler deploy --config wrangler.fork.jsonc",
+    "security:history": "bash scripts/audit-history.sh"
+  },
+  "devDependencies": {
+    "wrangler": "^4.158.0",
+    "typescript": "5.8.3"
+  }
+}
