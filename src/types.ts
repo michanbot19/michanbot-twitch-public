@@ -31,7 +31,7 @@ export interface RemindersDatabase {
   prepare(query: string): D1Statement;
 }
 
-/** The existing version-one envelope consumed by michanbot-brain. */
+/** The existing version-one envelope queued by michanbot-twitch. */
 export interface QueuedTwitchChatJob {
   readonly version: 1;
   readonly message: QueuedTwitchMessage;
@@ -42,7 +42,21 @@ export interface TwitchQueueProducer {
   send(body: QueuedTwitchChatJob): Promise<void>;
 }
 
+/** Structural Cloudflare Queue consumer job contract. */
+export interface TwitchQueueJob {
+  readonly body: unknown;
+  readonly attempts: number;
+  ack(): void;
+  retry(options?: { delaySeconds?: number }): void;
+}
+
+/** Structural Cloudflare Queue consumer batch contract. */
+export interface TwitchQueueBatch {
+  readonly messages: readonly TwitchQueueJob[];
+}
+
 import type { ContextEntry } from "./context-provider.ts";
+import type { ViewerBroadcastLanguageResult } from "./viewer-language.ts";
 export type { ContextEntry } from "./context-provider.ts";
 
 export type BrainDiagnosticStatus = "ok" | "warn" | "fail";
@@ -89,6 +103,7 @@ export interface BrainTwitchReplyDiagnostic {
   readonly replyText: string | null;
   readonly model: string | null;
   readonly delivered: boolean;
+  readonly readyForDelivery?: boolean;
   readonly duplicate?: boolean;
   readonly twitchMessageId: string | null;
   readonly botLogin: string | null;
@@ -97,7 +112,82 @@ export interface BrainTwitchReplyDiagnostic {
   readonly steps: readonly BrainDiagnosticStep[];
 }
 
-/** Private Brain RPCs accessible through the MICHANBOT_BRAIN service binding. */
+export interface ViewerStateKey {
+  readonly platform: string;
+  readonly channelId: string;
+  readonly userId: string;
+}
+
+export interface TwitchDiagnosticFailurePayload {
+  readonly stage: string;
+  readonly reason: string;
+  readonly detail?: string | null;
+  readonly status?: number;
+  readonly retryable?: boolean;
+}
+
+export interface TwitchDeliveryCommitPayload {
+  readonly viewerKey: ViewerStateKey;
+  readonly messageId: string;
+  readonly claimedIntroduction: boolean;
+  readonly establishedLanguageCode: string | null;
+}
+
+export interface TwitchMessageRpcInput {
+  readonly message: QueuedTwitchMessage;
+  readonly botLogin?: string;
+  readonly platformContextEntries?: readonly ContextEntry[];
+  readonly platformInstructions?: string;
+  readonly attempt?: number;
+  readonly broadcastLanguageLookup?: ViewerBroadcastLanguageResult | null;
+  readonly skipMemoryWrite?: boolean;
+  readonly skipRateLimit?: boolean;
+}
+
+export type TwitchMessageRpcResult =
+  | {
+      readonly action: "ack";
+      readonly reason: string;
+    }
+  | {
+      readonly action: "need_broadcast_language";
+      readonly userId: string;
+    }
+  | {
+      readonly action: "reply";
+      readonly text: string;
+      readonly model: string;
+      readonly deliveryCommit: TwitchDeliveryCommitPayload | null;
+    }
+  | {
+      readonly action: "retry";
+      readonly reason: string;
+      readonly delaySeconds: number;
+      readonly diagnosticFailure?: TwitchDiagnosticFailurePayload;
+    }
+  | {
+      readonly action: "drop";
+      readonly reason: string;
+      readonly diagnosticFailure?: TwitchDiagnosticFailurePayload;
+    };
+
+export interface FinalizeTwitchDeliveryInput {
+  readonly viewerKey: ViewerStateKey;
+  readonly messageId: string;
+  readonly delivered: boolean;
+  readonly claimedIntroduction: boolean;
+  readonly establishedLanguageCode?: string | null;
+}
+
+export interface DiagnoseTwitchReplyRpcInput {
+  readonly message: QueuedTwitchMessage;
+  readonly botLogin?: string;
+  readonly platformContextEntries?: readonly ContextEntry[];
+  readonly platformInstructions?: string;
+  readonly skipDelivery?: boolean;
+}
+
+/** Private Brain RPCs accessible through the BRAIN_SERVICE (or legacy MICHANBOT_BRAIN) service binding. */
 export interface TwitchBrainGenerator {
   generateText(input: {
     prompt: string;
@@ -107,12 +197,14 @@ export interface TwitchBrainGenerator {
     platformInstructions?: string;
     contextEntries?: readonly ContextEntry[];
   }): Promise<{ text: string; model: string }>;
+  processTwitchMessage?(input: TwitchMessageRpcInput): Promise<TwitchMessageRpcResult>;
+  finalizeTwitchDelivery?(input: FinalizeTwitchDeliveryInput): Promise<{ readonly ok: boolean }>;
   getHealthDiagnostics?(): Promise<BrainHealthDiagnostics>;
-  diagnoseTwitchReply?(input: QueuedTwitchMessage): Promise<BrainTwitchReplyDiagnostic>;
+  diagnoseTwitchReply?(input: QueuedTwitchMessage | DiagnoseTwitchReplyRpcInput): Promise<BrainTwitchReplyDiagnostic>;
 }
 
 export interface TwitchEnvironment {
-  /** Required plain-text vars (or resolved from TWITCH_CONFIG KV when configured via /setup); keep Twitch and Brain account IDs aligned. */
+  /** Required plain-text vars (or resolved from TWITCH_CONFIG KV when configured via /setup). */
   TWITCH_BROADCASTER_ID: string;
   TWITCH_BROADCASTER_LOGIN: string;
   TWITCH_BOT_ID: string;
@@ -127,9 +219,18 @@ export interface TwitchEnvironment {
   ADMIN_TOKEN?: string;
   /** Shared config namespace; Twitch-only instructions live at key "instructions", optional emote glossary at "emotes", optional redemption rules at "redemptions", optional follower greeting at "follows", optional break reminder settings at "reminders", and optional /setup identity at "identity". */
   TWITCH_CONFIG: ConfigKV;
-  MICHANBOT_TOKENS: TokenKV;
-  MICHANBOT_QUEUE: TwitchQueueProducer;
-  MICHANBOT_BRAIN: TwitchBrainGenerator;
+  /** Preferred generic OAuth token KV binding (falls back to legacy MICHANBOT_TOKENS). */
+  TWITCH_TOKENS?: TokenKV;
+  /** Legacy OAuth token KV binding kept for zero-downtime compatibility. */
+  MICHANBOT_TOKENS?: TokenKV;
+  /** Preferred generic reply Queue producer binding (falls back to legacy MICHANBOT_QUEUE). */
+  REPLY_QUEUE?: TwitchQueueProducer;
+  /** Legacy reply Queue producer binding kept for zero-downtime compatibility. */
+  MICHANBOT_QUEUE?: TwitchQueueProducer;
+  /** Preferred generic Brain service binding (falls back to legacy MICHANBOT_BRAIN). */
+  BRAIN_SERVICE?: TwitchBrainGenerator;
+  /** Legacy Brain service binding kept for zero-downtime compatibility. */
+  MICHANBOT_BRAIN?: TwitchBrainGenerator;
   TWITCH_REMINDERS_DB: RemindersDatabase;
   MODULE_DELIVERY?: string;
   MODULE_REMINDERS?: string;

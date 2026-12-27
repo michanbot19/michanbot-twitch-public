@@ -89,7 +89,7 @@ test("OAuth start validates configuration before touching KV or issuing redirect
   await assert.rejects(startOAuth({ ...identityEnv, TWITCH_CLIENT_ID: "client", MICHANBOT_TOKENS: kv }),
     /TWITCH_REDIRECT_URI is missing or empty/);
   await assert.rejects(startOAuth({ ...identityEnv, TWITCH_CLIENT_ID: "client", TWITCH_REDIRECT_URI: "https://example.test/oauth/callback" }),
-    /MICHANBOT_TOKENS binding is missing or invalid/);
+    /TWITCH_TOKENS binding is missing or invalid/);
 });
 
 test("OAuth callback preserves a valid one-time state if required credentials are absent", async () => {

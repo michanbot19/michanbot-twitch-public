@@ -1,4 +1,5 @@
 import type { TwitchEnvironment } from "../types.ts";
+import { getTokensKv, type TokensKvEnv } from "../config/bindings.ts";
 import { getTwitchIdentity } from "../config/identity.ts";
 import { getTwitchHelixHeaders, type TwitchHelixHeaders } from "../twitch/helix.ts";
 import { loadTwitchEmotes, type TwitchEmoteGlossary } from "./glossary.ts";
@@ -161,13 +162,14 @@ function readPaginationCursor(payload: unknown): string {
  * Twitch confirm via the Get User Emotes API call.
  */
 async function readStoredBotScopes(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">
+  env: TokensKvEnv
 ): Promise<readonly string[] | null> {
-  if (typeof env.MICHANBOT_TOKENS?.get !== "function") {
+  const tokensKv = getTokensKv(env);
+  if (typeof tokensKv?.get !== "function") {
     return null;
   }
   try {
-    const stored = await env.MICHANBOT_TOKENS.get("bot_oauth", "json");
+    const stored = await tokensKv.get("bot_oauth", "json");
     if (!stored) return null;
     if (Array.isArray(stored.scope) && stored.scope.length > 0) {
       return stored.scope.map(String);

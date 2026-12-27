@@ -19,8 +19,7 @@ function requireAccountValue(value: unknown, name: keyof IdentityBinding, patter
   if (typeof value !== "string" || !pattern.test(value)) {
     throw new Error(
       `${name} is missing or invalid. Set vars.${name} in wrangler.jsonc ` +
-      "to the Twitch account's numeric ID or lowercase login, then redeploy. " +
-      "Update the corresponding identity in michanbot-brain before switching accounts."
+      "to the Twitch account's numeric ID or lowercase login (or configure accounts in /setup), then redeploy."
     );
   }
   return value;
@@ -39,7 +38,7 @@ export function getTwitchIdentity(env: IdentityBinding): TwitchIdentity {
   if (broadcasterId === botId || broadcasterLogin === botLogin) {
     throw new Error(
       "TWITCH_BROADCASTER_* and TWITCH_BOT_* must identify separate Twitch accounts. " +
-      "Update the account vars in wrangler.jsonc and verify the matching Brain configuration."
+      "Update the account vars in wrangler.jsonc or change them in /admin → Core."
     );
   }
 

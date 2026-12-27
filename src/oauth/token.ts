@@ -1,5 +1,6 @@
 import type { OAuthTokenData, TwitchEnvironment } from "../types.ts";
 import { CONFIG } from "../config.ts";
+import { getTokensKv, getTokensKvBindingName } from "../config/bindings.ts";
 import { getTwitchIdentity } from "../config/identity.ts";
 import { requireBindingMethod, requireConfiguredString } from "../config/validation.ts";
 import {
@@ -70,7 +71,9 @@ export async function getBotAccessToken(
   env: TwitchEnvironment,
   request: typeof fetch = fetch
 ): Promise<string> {
-  requireBindingMethod(env.MICHANBOT_TOKENS, "MICHANBOT_TOKENS", "get", "kv_namespaces");
+  const tokensKv = getTokensKv(env);
+  const tokensKvName = getTokensKvBindingName(env);
+  requireBindingMethod(tokensKv, tokensKvName, "get", "kv_namespaces");
   const observedAt = Date.now();
   const stored = await readStoredOAuthToken(env, BOT_OAUTH_TOKEN_KEY);
 
@@ -96,7 +99,7 @@ export async function getBotAccessToken(
 
   requireConfiguredString(env.TWITCH_CLIENT_ID, "TWITCH_CLIENT_ID");
   requireConfiguredString(env.TWITCH_CLIENT_SECRET, "TWITCH_CLIENT_SECRET");
-  requireBindingMethod(env.MICHANBOT_TOKENS, "MICHANBOT_TOKENS", "put", "kv_namespaces");
+  requireBindingMethod(tokensKv, tokensKvName, "put", "kv_namespaces");
 
   const refreshOutcome = await refreshOAuthTokenOnce(env, stored.refresh_token, request);
 
@@ -165,7 +168,8 @@ export async function getBotAccessToken(
 
 /**
  * Retrieve and auto-refresh the broadcaster's read-only `channel:read:redemptions`
- * User Access Token stored under `MICHANBOT_TOKENS["broadcaster_redemptions_oauth"]`.
+ * User Access Token stored under `TWITCH_TOKENS["broadcaster_redemptions_oauth"]`
+ * (or legacy `MICHANBOT_TOKENS`).
  * Used by `/admin` to read the channel's custom Channel Points rewards via Helix.
  */
 export async function getBroadcasterRedemptionsAccessToken(
@@ -179,7 +183,9 @@ export async function getBroadcasterRedemptionsAccessToken(
   } = {}
 ): Promise<string> {
   const request = options.request ?? fetch;
-  requireBindingMethod(env.MICHANBOT_TOKENS, "MICHANBOT_TOKENS", "get", "kv_namespaces");
+  const tokensKv = getTokensKv(env);
+  const tokensKvName = getTokensKvBindingName(env);
+  requireBindingMethod(tokensKv, tokensKvName, "get", "kv_namespaces");
   const observedAt = Date.now();
   const stored = await readStoredOAuthToken(env, BROADCASTER_REDEMPTIONS_TOKEN_KEY);
 
@@ -260,7 +266,7 @@ export async function getBroadcasterRedemptionsAccessToken(
 
   requireConfiguredString(env.TWITCH_CLIENT_ID, "TWITCH_CLIENT_ID");
   requireConfiguredString(env.TWITCH_CLIENT_SECRET, "TWITCH_CLIENT_SECRET");
-  requireBindingMethod(env.MICHANBOT_TOKENS, "MICHANBOT_TOKENS", "put", "kv_namespaces");
+  requireBindingMethod(tokensKv, tokensKvName, "put", "kv_namespaces");
 
   const refreshOutcome = await refreshOAuthTokenOnce(env, stored.refresh_token, request);
 

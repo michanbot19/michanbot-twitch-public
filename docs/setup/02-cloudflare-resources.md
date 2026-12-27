@@ -4,25 +4,29 @@
 
 In this step you will create Twitch's storage in the **same Cloudflare account** you used for `michanbot-brain`, then create your `wrangler.jsonc` inside your private GitHub repository.
 
-## 1. Create 3 resources in Cloudflare Dashboard
+## 1. Create 4 resources in Cloudflare Dashboard
 
 Sign in to <https://dash.cloudflare.com/> (same account as Brain):
 
-### A. Create 2 KV Namespaces
+### A. Create 1 Queue
 
-1. In the left sidebar, open **Storage & Databases → Workers KV**.
+1. Open **[Compute & AI → Queues](https://dash.cloudflare.com/?to=/:account/workers/queues)**.
+2. Click **Create queue**, name it (for example `my-bot-replies`), and click **Create queue**.
+3. Save that exact Queue name—your Twitch Worker acts as both the **producer** and **consumer** of this queue.
+
+### B. Create 2 KV Namespaces
+
+1. Open **[Storage & Databases → Workers KV](https://dash.cloudflare.com/?to=/:account/workers/kv/namespaces)**.
 2. Click **Create instance** (or **Create a namespace**) and create:
-   - **`MICHANBOT_TOKENS`** *(stores your bot's Twitch login tokens)* → copy its 32-character **Namespace ID**.
-   - **`TWITCH_CONFIG`** *(stores your Twitch instructions, emotes, and settings)* → copy its 32-character **Namespace ID**.
+   - **`my-bot-twitch-tokens`** *(stores your bot's Twitch OAuth tokens; bound as `TWITCH_TOKENS`)* → copy its 32-character **Namespace ID**.
+   - **`my-bot-twitch-config`** *(stores your Twitch instructions, emotes, and settings; bound as `TWITCH_CONFIG`)* → copy its 32-character **Namespace ID**.
 
-### B. Create 1 D1 Database
+### C. Create 1 D1 Database
 
-1. In the left sidebar, open **Storage & Databases → D1 SQL Database**.
+1. Open **[Storage & Databases → D1 SQLite Database](https://dash.cloudflare.com/?to=/:account/workers/d1)**.
 2. Click **Create Database**, name it `my-bot-twitch-reminders`, and click **Create**.
 3. Copy its **Database ID** (looks like `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`).
    *(No SQL commands needed—`michanbot-twitch` creates its own database tables automatically!)*
-
-> **Do not create a new Queue:** You will reuse the exact same Queue name you created during `michanbot-brain` setup (e.g. `my-bot-replies`).
 
 ## 2. Create your `wrangler.jsonc` in your private GitHub repo
 
@@ -35,18 +39,19 @@ Sign in to <https://dash.cloudflare.com/> (same account as Brain):
 
 | Field in `wrangler.jsonc` | What to put here |
 | --- | --- |
-| `name` | Your Twitch Worker name (e.g. `"my-bot-twitch"`—you will restore this name in Brain's `services[0].service` right after deploying Twitch in Step 3) |
-| `services[0].service` | Your Brain Worker name (e.g. `"my-bot-brain"`) |
-| `queues.producers[0].queue` | Your shared Queue name from Brain (e.g. `"my-bot-replies"`) |
-| `kv_namespaces` → `MICHANBOT_TOKENS` `id` | The Namespace ID for `MICHANBOT_TOKENS` copied above |
-| `kv_namespaces` → `TWITCH_CONFIG` `id` | The Namespace ID for `TWITCH_CONFIG` copied above |
+| `name` | Your Twitch Worker name (e.g. `"my-bot-twitch"`) |
+| `services[0].service` (`BRAIN_SERVICE`) | Your deployed Brain Worker name (e.g. `"my-bot-brain"`) |
+| `queues.producers[0].queue` (`REPLY_QUEUE`) | Your Queue name created above (e.g. `"my-bot-replies"`) |
+| `queues.consumers[0].queue` | The **exact same** Queue name as `queues.producers[0].queue` (e.g. `"my-bot-replies"`) |
+| `kv_namespaces` → `TWITCH_TOKENS` `id` | The Namespace ID for your tokens KV copied above |
+| `kv_namespaces` → `TWITCH_CONFIG` `id` | The Namespace ID for your config KV copied above |
 | `d1_databases[0].database_id` | Your D1 Database ID copied above |
 | `vars.MODULE_REMINDERS` | `"native"` to allow Break Reminders (ON by default; can be toggled off anytime in `/admin`), or `"disabled"` to disable them completely |
 | `vars.REMINDER_LANGUAGE` | Fallback default language: `"English"`, `"Thai"`, or `"Japanese"` *(customizable anytime in `/admin → Break Reminder`)* |
 
 > **Keep the optional Twitch account lines commented out (omitted):** `wrangler.example.jsonc` intentionally leaves `TWITCH_BROADCASTER_ID`, `TWITCH_BROADCASTER_LOGIN`, `TWITCH_BOT_ID`, `TWITCH_BOT_LOGIN`, and `TWITCH_REDIRECT_URI` commented out so the `/setup` wizard in Step 3 can save your real accounts and callback URL directly to `TWITCH_CONFIG` KV (and stay consistent with `npm run deploy:check`). Do **not** uncomment placeholder values.
 >
-> **Keep Brain's `BOT_LOGIN` in sync:** The **Bot Account** username you enter in `/setup` (or later edit in `/admin`) must match `vars.BOT_LOGIN` in `michanbot-brain`'s `wrangler.jsonc`—`/setup` and `/admin` only update `michanbot-twitch`'s KV and cannot edit Brain's `wrangler.jsonc` automatically.
+> **No Brain edits needed:** Your Twitch Worker passes your bot username and platform context directly to Brain on every request, so you never need to keep a separate `BOT_LOGIN` or reverse service binding in Brain.
 
 5. Click **Commit changes...** → **Commit changes** to save `wrangler.jsonc`.
 
@@ -56,7 +61,7 @@ Sign in to <https://dash.cloudflare.com/> (same account as Brain):
 
 ## Quick check before Step 3
 
-- [ ] Both KV namespaces (`MICHANBOT_TOKENS` and `TWITCH_CONFIG`) and your D1 database appear in Cloudflare Dashboard
-- [ ] Your private GitHub repo has `wrangler.jsonc` saved with your Worker name, Brain Worker name, shared Queue name, both KV IDs, and D1 Database ID (and with the five optional `TWITCH_*` identity/redirect vars left commented out for `/setup`)
+- [ ] Your Queue, both KV namespaces (`TWITCH_TOKENS` and `TWITCH_CONFIG`), and your D1 database appear in Cloudflare Dashboard
+- [ ] Your private GitHub repo has `wrangler.jsonc` saved with your Worker name, Brain Worker name, matching producer + consumer Queue name, both KV IDs, and D1 Database ID (and with the five optional `TWITCH_*` identity/redirect vars left commented out for `/setup`)
 
 **Next:** [Step 3 — Deploy & Run the Built-In `/setup` Wizard](03-deploy-and-oauth.md) *(~15–20 min)*

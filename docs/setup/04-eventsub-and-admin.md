@@ -45,8 +45,8 @@ Within a few seconds, your bot should reply in character!
 
 Check these three things in your browser (no terminal needed):
 
-1. **Check live logs:** In **Cloudflare Dashboard → Workers & Pages**, open both your **Twitch Worker** and **Brain Worker** and click **Observability → Logs** to see clear error messages if a setting is missing.
-2. **Double-check matching names:** Make sure the **Brain Worker name**, **Twitch Worker name**, and **Queue name** match across both `wrangler.jsonc` files, and that Brain was redeployed once after Twitch existed.
-3. **Check secrets & personality:** Confirm `GEMINI_API_KEY` is saved as a Secret on Brain, `gemini:persona:core` exists in Brain's KV, and `/setup` finished authorizing both Twitch accounts.
+1. **Check live logs:** In **[Cloudflare Dashboard → Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)**, open both your **Twitch Worker** and **Brain Worker** and click **Observability → Logs** to see clear error messages if a setting is missing.
+2. **Double-check Twitch bindings:** In your Twitch Worker's `wrangler.jsonc`, confirm `services[0].service` (`BRAIN_SERVICE`) matches your deployed **Brain Worker name**, and that both `queues.producers[0].queue` (`REPLY_QUEUE`) and `queues.consumers[0].queue` use the exact same Queue name.
+3. **Check secrets & personality:** Confirm `GEMINI_API_KEY` is saved as a Secret on Brain, `gemini:persona:core` exists in Brain's `BRAIN_CONFIG` KV, and `/setup` finished authorizing both Twitch accounts.
 
 *(Prefer the command line or need manual `curl` steps? See the [Developer / CLI Setup Guide](../SETUP_GUIDE.md).)*

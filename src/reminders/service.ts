@@ -1,4 +1,5 @@
 import type { TwitchEnvironment } from "../types.ts";
+import { getBrainService, getBrainServiceBindingName } from "../config/bindings.ts";
 import { SETTINGS, log } from "./shared.ts";
 import { getStreamStatus, deliverIfLive, sendReminder } from "./twitch.ts";
 import { calculateTiming } from "./timing.ts";
@@ -21,12 +22,13 @@ async function generateReminder(
   previous: string[],
   config: TwitchReminderConfig
 ): Promise<{ text: string; model: string }> {
+  const brain = getBrainService(env);
   if (
-    typeof env.MICHANBOT_BRAIN?.generateText !==
+    typeof brain?.generateText !==
     "function"
   ) {
     throw new Error(
-      "MICHANBOT_BRAIN RPC unavailable."
+      `${getBrainServiceBindingName(env)} RPC unavailable.`
     );
   }
 
@@ -53,7 +55,7 @@ async function generateReminder(
   const language = config.language;
 
   const result =
-    await env.MICHANBOT_BRAIN.generateText({
+    await brain.generateText({
       prompt: buildReminderPrompt(slot, previous, {
         language,
         instructions: config.instructions

@@ -81,7 +81,7 @@ test("missing queue binding fails before reading D1", async () => {
         prepare() { actions.push("prepare"); throw new Error("must not query D1"); }
       }
     }, input),
-    /MICHANBOT_QUEUE binding is missing or invalid/
+    /REPLY_QUEUE binding is missing or invalid/
   );
   assert.deepEqual(actions, []);
 });

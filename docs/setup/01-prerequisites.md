@@ -4,7 +4,7 @@
 >
 > *Prefer deploying from your terminal with Wrangler CLI and a local git-ignored `wrangler.jsonc` instead? Use the [Developer / CLI Setup Guide](../SETUP_GUIDE.md).*
 
-> **Before you start:** Make sure you have already completed the initial bootstrap deploy of **[michanbot-brain-public](https://github.com/michanbot19/michanbot-brain-public)** in your Cloudflare account. Keep your **Brain Worker name** (e.g. `my-bot-brain`) and shared **Queue name** (e.g. `my-bot-replies`) handy.
+> **Before you start:** Make sure you have already set up **[michanbot-brain-public](https://github.com/michanbot19/michanbot-brain-public)** in your Cloudflare account. Keep your **Brain Worker name** (e.g. `my-bot-brain`) handy—you will not need to edit Brain again after deploying Twitch.
 
 ## 1. Make your own private copy on GitHub
 
@@ -31,7 +31,7 @@ Sign in as your **Main Streamer Account** (with 2FA turned on):
 
 1. Open the Twitch Developer Console at <https://dev.twitch.tv/console/apps> and click **Register Your Application**.
 2. Fill in the form:
-   - **Name:** Any unique app name (e.g. `my-channel-ai-bot`).
+   - **Name:** Any unique app name (e.g. `my-channel-chat-bot`). **Do not include the word `Twitch`**—Twitch rejects application names containing `"Twitch"`.
    - **OAuth Redirect URLs:** Enter `http://localhost` for now and click **Add**. *(In Step 3, the `/setup` page will show your exact Worker link so you can paste it here.)*
    - **Category:** `Chat Bot`
    - **Client Type:** **`Confidential`** *(important—do not pick Public)*.
@@ -45,7 +45,7 @@ Sign in as your **Main Streamer Account** (with 2FA turned on):
 
 ## Quick check before Step 2
 
-- [ ] `michanbot-brain` is set up in your Cloudflare account
+- [ ] `michanbot-brain` is deployed in your Cloudflare account and you noted its Worker name
 - [ ] You have your own **private** `michanbot-twitch` repository on GitHub
 - [ ] Both your **Main Streamer** (with 2FA) and **Bot** Twitch accounts are ready
 - [ ] You saved your Twitch **Client ID** and **Client Secret** privately

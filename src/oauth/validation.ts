@@ -1,15 +1,16 @@
 import type { OAuthTokenData, TwitchEnvironment } from "../types.ts";
 import type { OAuthExchange, ValidatedIdentity } from "./types.ts";
 import { CONFIG } from "../config.ts";
+import { getTokensKv, type TokensKvEnv } from "../config/bindings.ts";
 import { getTwitchIdentity } from "../config/identity.ts";
 
-/** KV key in MICHANBOT_TOKENS storing the bot account OAuth token. */
+/** KV key in TWITCH_TOKENS (or legacy MICHANBOT_TOKENS) storing the bot account OAuth token. */
 export const BOT_OAUTH_TOKEN_KEY = "bot_oauth";
-/** KV key in MICHANBOT_TOKENS storing the broadcaster's read-only Channel Points token. */
+/** KV key in TWITCH_TOKENS (or legacy MICHANBOT_TOKENS) storing the broadcaster's read-only Channel Points token. */
 export const BROADCASTER_REDEMPTIONS_TOKEN_KEY = "broadcaster_redemptions_oauth";
 /** Read-only Twitch scope required to read custom Channel Points rewards and redemptions. */
 export const BROADCASTER_REDEMPTIONS_SCOPE = "channel:read:redemptions";
-/** Non-secret KV key in MICHANBOT_TOKENS recording periodic OAuth validation state. */
+/** Non-secret KV key in TWITCH_TOKENS (or legacy MICHANBOT_TOKENS) recording periodic OAuth validation state. */
 export const OAUTH_VALIDATION_STATUS_KEY = "oauth_validation_status";
 /** Non-secret KV key in TWITCH_CONFIG recording broadcaster EventSub scope grant timestamps. */
 export const TWITCH_BROADCASTER_GRANTS_KEY = "broadcaster_grants";
@@ -200,13 +201,14 @@ function normalizeValidationEntry(raw: unknown): OAuthValidationEntry {
 }
 
 export async function loadOAuthValidationStatus(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">
+  env: TokensKvEnv
 ): Promise<OAuthValidationStatusSnapshot> {
-  if (typeof env.MICHANBOT_TOKENS?.get !== "function") {
+  const tokensKv = getTokensKv(env);
+  if (typeof tokensKv?.get !== "function") {
     return Object.freeze({ bot: EMPTY_ENTRY, broadcasterRedemptions: EMPTY_ENTRY });
   }
   try {
-    const raw = await env.MICHANBOT_TOKENS.get(OAUTH_VALIDATION_STATUS_KEY);
+    const raw = await tokensKv.get(OAUTH_VALIDATION_STATUS_KEY);
     if (typeof raw !== "string" || !raw.trim()) {
       return Object.freeze({ bot: EMPTY_ENTRY, broadcasterRedemptions: EMPTY_ENTRY });
     }
@@ -224,21 +226,22 @@ export async function loadOAuthValidationStatus(
 }
 
 async function writeOAuthValidationStatus(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">,
+  env: TokensKvEnv,
   snapshot: OAuthValidationStatusSnapshot
 ): Promise<void> {
-  if (typeof env.MICHANBOT_TOKENS?.put !== "function") {
+  const tokensKv = getTokensKv(env);
+  if (typeof tokensKv?.put !== "function") {
     return;
   }
   try {
-    await env.MICHANBOT_TOKENS.put(OAUTH_VALIDATION_STATUS_KEY, JSON.stringify(snapshot));
+    await tokensKv.put(OAUTH_VALIDATION_STATUS_KEY, JSON.stringify(snapshot));
   } catch {
     // Non-fatal: never block token flow or crash scheduled execution on status write errors.
   }
 }
 
 export async function recordOAuthValidationEntry(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">,
+  env: TokensKvEnv,
   role: OAuthTokenRole,
   entry: OAuthValidationEntry
 ): Promise<void> {
@@ -391,13 +394,14 @@ export function isSameOAuthTokenRecord(
 }
 
 export async function readStoredOAuthToken(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">,
+  env: TokensKvEnv,
   tokenKey: string
 ): Promise<OAuthTokenData | null> {
-  if (typeof env.MICHANBOT_TOKENS?.get !== "function") {
+  const tokensKv = getTokensKv(env);
+  if (typeof tokensKv?.get !== "function") {
     return null;
   }
-  const raw = await env.MICHANBOT_TOKENS.get(tokenKey, "json");
+  const raw = await tokensKv.get(tokenKey, "json");
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return null;
   }
@@ -410,15 +414,16 @@ export async function readStoredOAuthToken(
  * validations from overwriting newer concurrent refreshes or reauthorizations.
  */
 export async function writeStoredOAuthTokenIfUnchanged(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">,
+  env: TokensKvEnv,
   tokenKey: string,
   expectedToken: Pick<OAuthTokenData, "access_token" | "refresh_token">,
   nextToken: OAuthTokenData
 ): Promise<ConditionalWriteResult> {
-  if (typeof env.MICHANBOT_TOKENS?.put !== "function") {
+  const tokensKv = getTokensKv(env);
+  if (typeof tokensKv?.put !== "function") {
     return { written: false, reason: "kv_unavailable", currentToken: null };
   }
-  if (typeof env.MICHANBOT_TOKENS?.get === "function") {
+  if (typeof tokensKv?.get === "function") {
     try {
       const latest = await readStoredOAuthToken(env, tokenKey);
       if (!latest || !isSameOAuthTokenRecord(latest, expectedToken)) {
@@ -433,7 +438,7 @@ export async function writeStoredOAuthTokenIfUnchanged(
     }
   }
   try {
-    await env.MICHANBOT_TOKENS.put(tokenKey, JSON.stringify(nextToken));
+    await tokensKv.put(tokenKey, JSON.stringify(nextToken));
     return { written: true, token: nextToken };
   } catch {
     return { written: false, reason: "kv_error", currentToken: null };
@@ -501,7 +506,7 @@ function selectFresherStatusEntry(
 }
 
 async function recordValidationEntryIfFresher(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">,
+  env: TokensKvEnv,
   role: OAuthTokenRole,
   entry: OAuthValidationEntry
 ): Promise<OAuthValidationEntry> {
@@ -525,7 +530,7 @@ async function recordValidationEntryIfFresher(
  * refresh or validation failures never delete or downgrade newer credentials.
  */
 export async function revokeStoredOAuthTokenIfCurrent(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">,
+  env: TokensKvEnv,
   role: OAuthTokenRole,
   reason: string,
   options: RevokeStoredOAuthTokenOptions = {}
@@ -534,10 +539,11 @@ export async function revokeStoredOAuthTokenIfCurrent(
   const now = options.now ?? Date.now();
   const latestStatus = await loadOAuthValidationStatus(env);
   const latestRoleEntry = latestStatus[role];
+  const tokensKv = getTokensKv(env);
 
   if (options.expectedToken) {
     let latestToken: OAuthTokenData | null = null;
-    if (typeof env.MICHANBOT_TOKENS?.get === "function") {
+    if (typeof tokensKv?.get === "function") {
       try {
         latestToken = await readStoredOAuthToken(env, tokenKey);
       } catch {
@@ -580,9 +586,9 @@ export async function revokeStoredOAuthTokenIfCurrent(
     }
   }
 
-  if (typeof env.MICHANBOT_TOKENS?.delete === "function") {
+  if (typeof tokensKv?.delete === "function") {
     try {
-      await env.MICHANBOT_TOKENS.delete(tokenKey);
+      await tokensKv.delete(tokenKey);
     } catch {
       // Best-effort cleanup.
     }
@@ -606,7 +612,7 @@ export async function revokeStoredOAuthTokenIfCurrent(
 }
 
 export async function revokeStoredOAuthToken(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">,
+  env: TokensKvEnv,
   role: OAuthTokenRole,
   reason: string,
   options: RevokeStoredOAuthTokenOptions = {}
@@ -622,7 +628,7 @@ export async function revokeStoredOAuthToken(
  * a different broadcaster.
  */
 export async function clearObsoleteBroadcasterCredentials(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS" | "TWITCH_CONFIG">,
+  env: TokensKvEnv & Pick<TwitchEnvironment, "TWITCH_CONFIG">,
   options: {
     previousBroadcasterId?: string | null;
     nextBroadcasterId?: string | null;
@@ -633,11 +639,12 @@ export async function clearObsoleteBroadcasterCredentials(
   const prevId = options.previousBroadcasterId?.trim() || "";
   const nextId = options.nextBroadcasterId?.trim() || "";
   const now = options.now ?? Date.now();
+  const tokensKv = getTokensKv(env);
 
   let storedToken: OAuthTokenData | null = null;
-  if (typeof env.MICHANBOT_TOKENS?.get === "function") {
+  if (typeof tokensKv?.get === "function") {
     try {
-      storedToken = await env.MICHANBOT_TOKENS.get(BROADCASTER_REDEMPTIONS_TOKEN_KEY, "json");
+      storedToken = await tokensKv.get(BROADCASTER_REDEMPTIONS_TOKEN_KEY, "json");
     } catch {
       storedToken = null;
     }
@@ -655,9 +662,9 @@ export async function clearObsoleteBroadcasterCredentials(
     return false;
   }
 
-  if (typeof env.MICHANBOT_TOKENS?.delete === "function") {
+  if (typeof tokensKv?.delete === "function") {
     try {
-      await env.MICHANBOT_TOKENS.delete(BROADCASTER_REDEMPTIONS_TOKEN_KEY);
+      await tokensKv.delete(BROADCASTER_REDEMPTIONS_TOKEN_KEY);
     } catch {
       // Best-effort cleanup.
     }
@@ -760,7 +767,7 @@ function buildValidatedTokenRecord(
 }
 
 async function persistValidatedTokenRecord(
-  env: Pick<TwitchEnvironment, "MICHANBOT_TOKENS">,
+  env: TokensKvEnv,
   tokenKey: string,
   expectedToken: Pick<OAuthTokenData, "access_token" | "refresh_token">,
   record: OAuthTokenData,
@@ -1034,7 +1041,7 @@ export async function validateStoredOAuthToken(
   const request = options.request ?? fetch;
   const previousEntry = options.previousEntry ?? EMPTY_ENTRY;
 
-  if (typeof env.MICHANBOT_TOKENS?.get !== "function") {
+  if (typeof getTokensKv(env)?.get !== "function") {
     return { role, tokenKey, outcome: "missing", reason: null, entry: previousEntry };
   }
 
@@ -1401,7 +1408,7 @@ export async function runScheduledOAuthValidation(
   const now = options.now ?? Date.now();
   const request = options.request ?? fetch;
 
-  if (typeof env.MICHANBOT_TOKENS?.get !== "function") {
+  if (typeof getTokensKv(env)?.get !== "function") {
     return { checked: false, skipped: true, reason: "tokens_kv_unavailable" };
   }
 

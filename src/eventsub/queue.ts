@@ -1,6 +1,7 @@
 import type { TwitchEnvironment, QueuedTwitchMessage } from "../types.ts";
 import { textResponse } from "../utils.ts";
 import { requireBindingMethod } from "../config/validation.ts";
+import { getReplyQueue, getReplyQueueBindingName } from "../config/bindings.ts";
 import { CONFIG } from "../config.ts";
 import { getTwitchIdentity } from "../config/identity.ts";
 import { ensureDeduplicationTable } from "../delivery/dedup.ts";
@@ -86,14 +87,16 @@ export async function attachSupplementaryEmoteContext(
 
 // Queue producer skips deduplication for ordinary chat (D1 chat_messages
 // already uses INSERT OR IGNORE on message_id) and records mention/redemption
-// enqueue markers in D1 rather than MICHANBOT_TOKENS KV.
+// enqueue markers in D1 rather than the OAuth token KV.
 export async function enqueueTwitchMessage(
   env: TwitchEnvironment,
   input: QueuedTwitchMessage,
   resolved?: ResolvedTwitchTrigger
 ): Promise<Response> {
   const identity = getTwitchIdentity(env);
-  requireBindingMethod(env.MICHANBOT_QUEUE, "MICHANBOT_QUEUE", "send", "queues.producers");
+  const queue = getReplyQueue(env);
+  const queueBindingName = getReplyQueueBindingName(env);
+  requireBindingMethod(queue, queueBindingName, "send", "queues.producers");
 
   const trigger = resolved ?? classifyQueuedMessage(input, identity);
   const requiresGeneration = trigger.requiresGeneration;
@@ -130,7 +133,7 @@ export async function enqueueTwitchMessage(
     ? await attachSupplementaryEmoteContext(env, input, trigger.emoteCandidateTexts)
     : input;
 
-  await env.MICHANBOT_QUEUE.send({
+  await queue!.send({
     version: 1,
     message: queuedMessage
   });

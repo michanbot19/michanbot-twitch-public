@@ -71,7 +71,7 @@ If the application uses Durable Objects or Workflows, refer to the relevant best
 
 Every user-facing feature has a canonical behavior and limitations document under `docs/features/`:
 
-- `docs/features/chat-replies.md` — `src/triggers.ts`, `src/eventsub/**`, `src/delivery/**`, `src/stream-context.ts`, `src/platform-instructions.ts`, `src/config.ts`
+- `docs/features/chat-replies.md` — `src/triggers.ts`, `src/eventsub/**`, `src/queue/**`, `src/delivery/**`, `src/stream-context.ts`, `src/platform-instructions.ts`, `src/config.ts`
 - `docs/features/channel-points.md` — `src/redemptions/**`, `src/redemptions.ts`, `src/modules/redemptions.ts`
 - `docs/features/follower-greetings.md` — `src/follows/**`
 - `docs/features/break-reminders.md` — `src/reminders/**`, `src/reminders.ts`, `src/modules/reminders.ts`

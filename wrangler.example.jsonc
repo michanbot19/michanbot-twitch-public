@@ -33,22 +33,31 @@
   },
   "services": [
     {
-      "binding": "MICHANBOT_BRAIN",
+      "binding": "BRAIN_SERVICE",
       "service": "your-brain-worker"
     }
   ],
   "queues": {
     "producers": [
       {
-        "binding": "MICHANBOT_QUEUE",
-        "queue": "your-brain-queue"
+        "binding": "REPLY_QUEUE",
+        "queue": "your-reply-queue"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "your-reply-queue",
+        "max_batch_size": 1,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "retry_delay": 0
       }
     ]
   },
   "kv_namespaces": [
     {
       "id": "REPLACE_WITH_YOUR_32_CHARACTER_KV_NAMESPACE_ID",
-      "binding": "MICHANBOT_TOKENS"
+      "binding": "TWITCH_TOKENS"
     },
     {
       "id": "REPLACE_WITH_YOUR_32_CHARACTER_KV_NAMESPACE_ID",
@@ -63,8 +72,7 @@
     // Optional (manual Wrangler-managed identity): uncomment and fill ALL four
     // `TWITCH_BROADCASTER_*` / `TWITCH_BOT_*` vars (and optionally `TWITCH_REDIRECT_URI`).
     // Explicit Wrangler vars take precedence over KV, and `npm run deploy:check` rejects
-    // placeholder or partial values. Either way, keep `michanbot-brain`'s `vars.BOT_LOGIN`
-    // aligned with your Twitch Bot Account's lowercase login.
+    // placeholder or partial values.
     // "TWITCH_BROADCASTER_ID": "REPLACE_WITH_BROADCASTER_NUMERIC_ID",
     // "TWITCH_BROADCASTER_LOGIN": "replace_with_channel_login",
     // "TWITCH_BOT_ID": "REPLACE_WITH_BOT_NUMERIC_ID",

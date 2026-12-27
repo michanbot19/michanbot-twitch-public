@@ -1,5 +1,6 @@
 import type { TwitchEnvironment } from "../types.ts";
 import type { OAuthExchange, ValidatedIdentity } from "./types.ts";
+import { getTokensKv, getTokensKvBindingName } from "../config/bindings.ts";
 import { getTwitchIdentity } from "../config/identity.ts";
 import { textResponse } from "../utils.ts";
 import { requireBindingMethod, requireConfiguredString } from "../config/validation.ts";
@@ -39,11 +40,12 @@ export const BOT_FEATURE_SCOPES: Readonly<Record<string, string>> = Object.freez
 });
 
 async function loadGrantedBotFeatureScopes(env: TwitchEnvironment): Promise<string[]> {
-  if (typeof env.MICHANBOT_TOKENS?.get !== "function") {
+  const tokensKv = getTokensKv(env);
+  if (typeof tokensKv?.get !== "function") {
     return [];
   }
   try {
-    const stored = await env.MICHANBOT_TOKENS.get("bot_oauth", "json");
+    const stored = await tokensKv.get("bot_oauth", "json");
     const raw = stored?.scope;
     const scopes = Array.isArray(raw)
       ? raw.map(String)
@@ -112,7 +114,8 @@ async function createOAuthRedirect(
   getTwitchIdentity(env);
   requireConfiguredString(env.TWITCH_CLIENT_ID, "TWITCH_CLIENT_ID");
   requireConfiguredString(env.TWITCH_REDIRECT_URI, "TWITCH_REDIRECT_URI");
-  requireBindingMethod(env.MICHANBOT_TOKENS, "MICHANBOT_TOKENS", "put", "kv_namespaces");
+  const tokensKv = getTokensKv(env);
+  requireBindingMethod(tokensKv, getTokensKvBindingName(env), "put", "kv_namespaces");
   const bytes = crypto.getRandomValues(
     new Uint8Array(32)
   );
@@ -123,7 +126,7 @@ async function createOAuthRedirect(
     )
     .join("");
 
-  await env.MICHANBOT_TOKENS.put(
+  await tokensKv!.put(
     `oauth_state:${state}`,
     stateValue,
     {
@@ -276,11 +279,13 @@ export async function finishOAuth(url: URL, env: TwitchEnvironment): Promise<Res
     );
   }
 
-  requireBindingMethod(env.MICHANBOT_TOKENS, "MICHANBOT_TOKENS", "get", "kv_namespaces");
+  const tokensKv = getTokensKv(env);
+  const tokensKvName = getTokensKvBindingName(env);
+  requireBindingMethod(tokensKv, tokensKvName, "get", "kv_namespaces");
   const stateKey = `oauth_state:${state}`;
 
   const validState =
-    await env.MICHANBOT_TOKENS.get(stateKey);
+    await tokensKv!.get(stateKey);
 
   if (!validState) {
     return textResponse(
@@ -304,17 +309,17 @@ export async function finishOAuth(url: URL, env: TwitchEnvironment): Promise<Res
   requireConfiguredString(env.TWITCH_CLIENT_ID, "TWITCH_CLIENT_ID");
   requireConfiguredString(env.TWITCH_CLIENT_SECRET, "TWITCH_CLIENT_SECRET");
   requireConfiguredString(env.TWITCH_REDIRECT_URI, "TWITCH_REDIRECT_URI");
-  requireBindingMethod(env.MICHANBOT_TOKENS, "MICHANBOT_TOKENS", "delete", "kv_namespaces");
+  requireBindingMethod(tokensKv, tokensKvName, "delete", "kv_namespaces");
   const requestedBroadcasterScopes = isBroadcasterFlow
     ? (parsedState.scope || "channel:bot channel:read:redemptions").split(/\s+/).filter(Boolean)
     : [];
   const mayStoreBroadcasterToken =
     isBroadcasterFlow && requestedBroadcasterScopes.includes(BROADCASTER_REDEMPTIONS_SCOPE);
   if (!isBroadcasterFlow || mayStoreBroadcasterToken) {
-    requireBindingMethod(env.MICHANBOT_TOKENS, "MICHANBOT_TOKENS", "put", "kv_namespaces");
+    requireBindingMethod(tokensKv, tokensKvName, "put", "kv_namespaces");
   }
 
-  await env.MICHANBOT_TOKENS.delete(stateKey);
+  await tokensKv!.delete(stateKey);
 
   const body = new URLSearchParams({
     client_id: env.TWITCH_CLIENT_ID,
@@ -399,7 +404,7 @@ export async function finishOAuth(url: URL, env: TwitchEnvironment): Promise<Res
       grantedScopes.includes(BROADCASTER_REDEMPTIONS_SCOPE) &&
       typeof data.access_token === "string" &&
       data.access_token.trim().length > 0 &&
-      typeof env.MICHANBOT_TOKENS?.put === "function";
+      typeof tokensKv?.put === "function";
 
     if (shouldStoreRedemptionsToken) {
       const expiresInSeconds =
@@ -408,7 +413,7 @@ export async function finishOAuth(url: URL, env: TwitchEnvironment): Promise<Res
           : typeof identity.expires_in === "number" && Number.isFinite(identity.expires_in) && identity.expires_in > 0
             ? identity.expires_in
             : null;
-      await env.MICHANBOT_TOKENS.put(
+      await tokensKv!.put(
         BROADCASTER_REDEMPTIONS_TOKEN_KEY,
         JSON.stringify({
           access_token: data.access_token,
@@ -466,7 +471,7 @@ export async function finishOAuth(url: URL, env: TwitchEnvironment): Promise<Res
     ? identity.scopes
     : data.scope;
 
-  await env.MICHANBOT_TOKENS.put(
+  await tokensKv!.put(
     BOT_OAUTH_TOKEN_KEY,
     JSON.stringify({
       access_token: data.access_token,

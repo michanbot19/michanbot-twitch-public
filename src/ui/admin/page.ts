@@ -409,7 +409,7 @@ export function renderAdminDashboardHtml(): string {
           </div>
           <div class="flag-status muted" id="redemptions-channel-summary" style="margin-top:0;margin-bottom:10px;"></div>
           <div id="redemptions-auth-box" class="banner banner-warn hidden" style="margin-bottom:10px;">
-            <div id="redemptions-auth-text" style="margin-bottom:8px;">Authorize your Streamer Account (<code id="redemptions-auth-broadcaster">your_channel</code>) with <code>channel:read:redemptions</code> so MiChanBot can read your channel's custom Channel Points rewards automatically.</div>
+            <div id="redemptions-auth-text" style="margin-bottom:8px;">Authorize your Streamer Account (<code id="redemptions-auth-broadcaster">your_channel</code>) with <code>channel:read:redemptions</code> so your bot can read your channel's custom Channel Points rewards automatically.</div>
             <div class="btn-row">
               <a class="btn small" id="redemptions-auth-link" href="/oauth/broadcaster/start?feature=redemptions&amp;return_to=%2Fadmin%3Foauth%3Dok%26feature%3Dredemptions%23redemptions">Authorize Streamer</a>
             </div>

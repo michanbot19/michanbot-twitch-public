@@ -312,7 +312,7 @@ export const ADMIN_REDEMPTIONS_SCRIPT = `
           authText.append(bCode, ") with ");
           const sCode = document.createElement("code");
           sCode.textContent = "channel:read:redemptions";
-          authText.append(sCode, " so MiChanBot can read your channel's custom Channel Points rewards automatically.");
+          authText.append(sCode, " so your bot can read your channel's custom Channel Points rewards automatically.");
         }
       }
 
