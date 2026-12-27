@@ -232,6 +232,9 @@ export async function processTwitchQueueMessage(
 
   let result: TwitchMessageRpcResult;
   try {
+    // Never pass skipRateLimit on the initial RPC call of any queue attempt
+    // (including retries where attempt > 1) so earlier pre-Brain failures
+    // cannot bypass Brain's per-user or per-channel rate limiters.
     result = await brain.processTwitchMessage({
       message,
       botLogin: identity.botLogin,
@@ -261,6 +264,8 @@ export async function processTwitchQueueMessage(
       userId: result.userId || message.userId
     });
     try {
+      // Trusted same-attempt continuation: Brain already enforced rate limits
+      // and wrote chat memory before returning `need_broadcast_language`.
       result = await brain.processTwitchMessage({
         message,
         botLogin: identity.botLogin,

@@ -214,6 +214,8 @@ test("queue consumer orchestrates mention reply end-to-end with broadcast-langua
   assert.equal(rpcCalls[0].attempt, 2);
   assert.deepEqual(rpcCalls[0].platformContextEntries, contextEntries);
   assert.equal(rpcCalls[0].skipMemoryWrite, undefined);
+  assert.equal(rpcCalls[0].skipRateLimit, undefined);
+  assert.equal(rpcCalls[0].broadcastLanguageLookup, undefined);
 
   assert.deepEqual(lookupCalls, [{ userId: "555555" }]);
   assert.equal(rpcCalls[1].skipMemoryWrite, true);
@@ -373,4 +375,135 @@ test("queue consumer forwards diagnosticFailure on Brain drop and retry actions,
   assert.equal(diagnostics[0].reason, "daily_quota_exhausted");
   assert.equal(diagnostics[1].reason, "gemini_rate_limit");
   assert.equal(diagnostics[1].status, 429);
+});
+
+test("queue consumer retries after pre-Brain context or RPC failure without bypassing rate limits on attempt 2", async () => {
+  const rpcCalls = [];
+  const deliveries = [];
+  const diagnostics = [];
+  let contextCalls = 0;
+
+  const env = {
+    ...identityEnv,
+    BRAIN_SERVICE: {
+      async generateText() { return { text: "ok", model: "m" }; },
+      async processTwitchMessage(input) {
+        rpcCalls.push(input);
+        // Simulate Brain enforcing rate limits conservatively on attempt > 1.
+        return {
+          action: "drop",
+          reason: "user_rate_limited",
+          diagnosticFailure: {
+            stage: "rate_limit",
+            reason: "user_rate_limit",
+            retryable: false
+          }
+        };
+      }
+    }
+  };
+
+  // Attempt 1: platform context retrieval fails before Brain is ever called.
+  const payload = { version: 1, message: makeMessage({ messageId: "msg-ctx-retry" }) };
+  const attempt1 = makeJob(payload, 1);
+  await processTwitchQueueMessage(attempt1.job, env, {
+    async loadPlatformContextEntries() {
+      contextCalls += 1;
+      throw new Error("temporary KV/Helix error");
+    },
+    async deliverReply(_env, req) {
+      deliveries.push(req);
+      return { delivered: true };
+    },
+    async deliverDiagnosticFailure(_env, req) {
+      diagnostics.push(req);
+      return { delivered: true };
+    },
+    logger: silentLogger
+  });
+
+  assert.equal(contextCalls, 1);
+  assert.equal(rpcCalls.length, 0, "Attempt 1 failed before reaching Brain");
+  assert.deepEqual(attempt1.outcomes, [{ type: "retry", delaySeconds: 30 }]);
+
+  // Attempt 2: platform context succeeds; Twitch invokes Brain WITHOUT skipRateLimit.
+  const attempt2 = makeJob(payload, 2);
+  await processTwitchQueueMessage(attempt2.job, env, {
+    async loadPlatformContextEntries() {
+      contextCalls += 1;
+      return [];
+    },
+    async deliverReply(_env, req) {
+      deliveries.push(req);
+      return { delivered: true };
+    },
+    async deliverDiagnosticFailure(_env, req) {
+      diagnostics.push(req);
+      return { delivered: true };
+    },
+    logger: silentLogger
+  });
+
+  assert.equal(contextCalls, 2);
+  assert.equal(rpcCalls.length, 1);
+  assert.equal(rpcCalls[0].attempt, 2);
+  assert.equal(rpcCalls[0].skipRateLimit, undefined);
+  assert.equal(rpcCalls[0].broadcastLanguageLookup, undefined);
+  assert.equal(deliveries.length, 0, "Rate-limited retry must never deliver a chat reply");
+  assert.deepEqual(attempt2.outcomes, [{ type: "ack" }]);
+  assert.equal(diagnostics.at(-1)?.stage, "rate_limit");
+  assert.equal(diagnostics.at(-1)?.reason, "user_rate_limit");
+
+  // Also verify transient Brain RPC failure on attempt 1 -> rate-limited drop on attempt 2.
+  const rpcFailureCalls = [];
+  let rpcCount = 0;
+  const rpcEnv = {
+    ...identityEnv,
+    BRAIN_SERVICE: {
+      async generateText() { return { text: "ok", model: "m" }; },
+      async processTwitchMessage(input) {
+        rpcCount += 1;
+        rpcFailureCalls.push(input);
+        if (rpcCount === 1) {
+          throw new Error("transient Brain RPC disconnect");
+        }
+        return {
+          action: "drop",
+          reason: "channel_rate_limited",
+          diagnosticFailure: {
+            stage: "rate_limit",
+            reason: "channel_rate_limit",
+            retryable: false
+          }
+        };
+      }
+    }
+  };
+
+  const rpcPayload = { version: 1, message: makeMessage({ messageId: "msg-rpc-retry" }) };
+  const rpcAttempt1 = makeJob(rpcPayload, 1);
+  await processTwitchQueueMessage(rpcAttempt1.job, rpcEnv, {
+    async loadPlatformContextEntries() { return []; },
+    async deliverReply(_env, req) {
+      deliveries.push(req);
+      return { delivered: true };
+    },
+    logger: silentLogger
+  });
+  assert.deepEqual(rpcAttempt1.outcomes, [{ type: "retry", delaySeconds: 30 }]);
+
+  const rpcAttempt2 = makeJob(rpcPayload, 2);
+  await processTwitchQueueMessage(rpcAttempt2.job, rpcEnv, {
+    async loadPlatformContextEntries() { return []; },
+    async deliverReply(_env, req) {
+      deliveries.push(req);
+      return { delivered: true };
+    },
+    logger: silentLogger
+  });
+  assert.equal(rpcFailureCalls.length, 2);
+  assert.equal(rpcFailureCalls[1].attempt, 2);
+  assert.equal(rpcFailureCalls[1].skipRateLimit, undefined);
+  assert.equal(deliveries.length, 0);
+  assert.deepEqual(rpcAttempt2.outcomes, [{ type: "ack" }]);
 });

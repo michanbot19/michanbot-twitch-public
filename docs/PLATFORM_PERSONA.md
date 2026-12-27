@@ -90,8 +90,8 @@ If replies lack broadcaster facts, read the deployed key back with `kv key get` 
 
 ## How Twitch and Brain coordinate
 
-- The Twitch adapter exposes **private** `getContextEntries()`, `getBrainInstructions()`, `getViewerBroadcastLanguage()`, and `deliverReply()` RPCs to Brain over the service binding.
-- Brain's Queue consumer fetches platform instructions and context through those RPCs only when generating a Twitch chat reply.
-- Twitch verifies EventSub signatures, deduplicates messages in D1 (`TWITCH_REMINDERS_DB` / `twitch_message_dedup`), and sends normalized messages to the Queue.
+- Twitch verifies EventSub signatures, deduplicates messages in D1 (`TWITCH_REMINDERS_DB` / `twitch_message_dedup`), and publishes normalized messages to its own Cloudflare Queue (`REPLY_QUEUE` / legacy `MICHANBOT_QUEUE`).
+- Twitch's Queue consumer (`src/queue/consumer.ts`) loads Twitch platform instructions and verified stream status locally, calls Brain's private `processTwitchMessage()` RPC over `BRAIN_SERVICE` (or legacy `MICHANBOT_BRAIN`), resolves optional broadcast-language continuations locally, delivers the returned reply to Twitch chat, and calls `finalizeTwitchDelivery()` to commit or release viewer language-adaptation state. No reverse Brain → Twitch Service Binding is needed.
+- *(Legacy transitional cutovers only: the adapter still retains private `getContextEntries()`, `getBrainInstructions()`, `getViewerBroadcastLanguage()`, and `deliverReply()` RPCs for existing Brain-owned Queue deployments until cutover completes.)*
 - When enabled in `/admin → Break Reminder`, break reminders pass `platformInstructions` and `contextEntries` with their private Brain `generateText()` call, using the configured KV language and instructions (falling back to `REMINDER_LANGUAGE` / `"English"` and the built-in default instructions when unset).
 - Ordinary Twitch chat queries the Twitch API for verified `live` or `offline` status; errors yield `unknown` without blocking generation. Reminders retain their verified-live gate.
