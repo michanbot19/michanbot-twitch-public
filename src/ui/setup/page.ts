@@ -218,7 +218,24 @@ export function renderSetupWizardHtml(): string {
     const AUTO_REFRESH_DEBOUNCE_MS = 1500;
     let lastStatus = null;
     let statusLoadInFlight = null;
+    let statusRequestSeq = 0;
+    let minStatusSeq = 0;
     let lastStatusRefreshAt = 0;
+    let formHydrated = false;
+    const editedFields = {
+      "broadcaster-login": false,
+      "bot-login": false,
+      "instructions-input": false
+    };
+
+    Object.keys(editedFields).forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("input", () => {
+          editedFields[id] = true;
+        });
+      }
+    });
 
     function setPill(id, ok, okText, failText, warnMode) {
       const el = document.getElementById(id);
@@ -251,19 +268,43 @@ export function renderSetupWizardHtml(): string {
       return data;
     }
 
-    function loadStatus() {
-      if (statusLoadInFlight) return statusLoadInFlight;
-      statusLoadInFlight = loadStatusOnce().finally(() => {
-        lastStatusRefreshAt = Date.now();
-        statusLoadInFlight = null;
+    function loadStatus(options) {
+      const forceFresh = Boolean(options && options.fresh);
+      if (!forceFresh && statusLoadInFlight) {
+        return statusLoadInFlight;
+      }
+      const seq = ++statusRequestSeq;
+      if (forceFresh) {
+        minStatusSeq = seq;
+      }
+      const promise = loadStatusOnce(seq).finally(() => {
+        if (statusLoadInFlight === promise) {
+          lastStatusRefreshAt = Date.now();
+          statusLoadInFlight = null;
+        }
       });
-      return statusLoadInFlight;
+      statusLoadInFlight = promise;
+      return promise;
     }
 
-    async function loadStatusOnce() {
+    async function loadStatusOnce(seq) {
       const s = await api("/setup/api/status", "GET");
       if (!s) return null;
+      if (seq < minStatusSeq) {
+        return lastStatus;
+      }
+      minStatusSeq = seq;
       lastStatus = s;
+
+      const shouldHydrateForm = !formHydrated;
+      if (shouldHydrateForm) {
+        formHydrated = true;
+      }
+      const hydrateField = (id, value) => {
+        if (!shouldHydrateForm || editedFields[id] || !value) return;
+        const el = document.getElementById(id);
+        if (el) el.value = value;
+      };
 
       document.getElementById("callback-url").value = s.callbackUrl;
       document.getElementById("bot-oauth-url").value = s.workerOrigin + "/oauth/start";
@@ -282,12 +323,8 @@ export function renderSetupWizardHtml(): string {
       const idReady = s.identity.configured;
       const envControlled = s.identity.source === "env";
       setPill("badge-identity", idReady, envControlled ? "Configured (Wrangler env)" : "Configured (KV)", "Not configured");
-      if (s.identity.broadcasterLogin && !document.getElementById("broadcaster-login").value) {
-        document.getElementById("broadcaster-login").value = s.identity.broadcasterLogin;
-      }
-      if (s.identity.botLogin && !document.getElementById("bot-login").value) {
-        document.getElementById("bot-login").value = s.identity.botLogin;
-      }
+      hydrateField("broadcaster-login", s.identity.broadcasterLogin);
+      hydrateField("bot-login", s.identity.botLogin);
       document.getElementById("broadcaster-login").disabled = envControlled;
       document.getElementById("bot-login").disabled = envControlled;
       document.getElementById("save-identity-btn").disabled = envControlled;
@@ -304,9 +341,8 @@ export function renderSetupWizardHtml(): string {
       }
 
       setPill("badge-instructions", s.instructions.configured, "Saved (" + s.instructions.length + " chars)", "Missing");
-      const instEl = document.getElementById("instructions-input");
-      if (s.instructions.configured && !instEl.value) {
-        instEl.value = s.instructions.text || "";
+      if (s.instructions.configured) {
+        hydrateField("instructions-input", s.instructions.text || "");
       }
 
       const broadcasterAuthorized = Boolean(s.broadcasterOAuth && s.broadcasterOAuth.authorized);
@@ -387,6 +423,7 @@ export function renderSetupWizardHtml(): string {
     });
 
     document.getElementById("load-starter-btn").addEventListener("click", () => {
+      editedFields["instructions-input"] = true;
       document.getElementById("instructions-input").value = STARTER_INSTRUCTIONS;
     });
 
@@ -399,7 +436,7 @@ export function renderSetupWizardHtml(): string {
           botLogin: document.getElementById("bot-login").value
         });
         setMsg("identity-msg", "Verified & saved! Streamer ID: " + res.identity.broadcasterId + ", Bot ID: " + res.identity.botId + ".", false);
-        await loadStatus();
+        await loadStatus({ fresh: true });
       } catch (err) {
         setMsg("identity-msg", err.message, true);
       } finally {
@@ -415,7 +452,7 @@ export function renderSetupWizardHtml(): string {
           instructions: document.getElementById("instructions-input").value
         });
         setMsg("instructions-msg", "Instructions saved to TWITCH_CONFIG KV.", false);
-        await loadStatus();
+        await loadStatus({ fresh: true });
       } catch (err) {
         setMsg("instructions-msg", err.message, true);
       } finally {
@@ -433,7 +470,7 @@ export function renderSetupWizardHtml(): string {
         });
         setMsg("eventsub-msg", "Registered " + res.subscriptions.length + " subscription(s). Waiting 2s to verify status...", false);
         await new Promise((r) => setTimeout(r, 2000));
-        await loadStatus();
+        await loadStatus({ fresh: true });
       } catch (err) {
         setMsg("eventsub-msg", err.message, true);
       } finally {

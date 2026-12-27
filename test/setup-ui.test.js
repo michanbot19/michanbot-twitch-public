@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleSetupRequest, isSetupAvailable } from "../src/setup.ts";
 import { resolveEffectiveEnv, TWITCH_IDENTITY_KV_KEY, TWITCH_REDIRECT_URI_KV_KEY } from "../src/config/identity.ts";
+import { renderSetupWizardHtml } from "../src/ui/setup/page.ts";
 
 const SETUP_TOKEN = "super-secret-setup-passphrase-2026";
 const ORIGIN = "https://my-bot-twitch.example.workers.dev";
@@ -172,8 +173,9 @@ test("/setup requires valid SETUP_TOKEN, enforces CSRF, sets HttpOnly Secure coo
   assert.doesNotThrow(() => new Function(wizardScript), "setup wizard script must be valid JS");
 
   // Tampered cookie is rejected.
+  const tamperedCookie = cookie.slice(0, -2) + (cookie.endsWith("ff") ? "00" : "ff");
   const tampered = await handleSetupRequest(
-    new Request(statusUrl, { headers: { Cookie: cookie.slice(0, -2) + "ff" } }),
+    new Request(statusUrl, { headers: { Cookie: tamperedCookie } }),
     statusUrl,
     env
   );
@@ -473,4 +475,424 @@ test("template placeholder vars from wrangler.example.jsonc are ignored in favor
   assert.equal(status.identity.source, "kv");
   assert.equal(status.identity.editableInKv, true);
   assert.equal(status.identity.broadcasterLogin, "alice_live");
+});
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function jsonResponse(body, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async json() {
+      return structuredClone(body);
+    }
+  };
+}
+
+async function flushMicrotasks(turns = 10) {
+  for (let i = 0; i < turns; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+function createStatusPayload(overrides = {}) {
+  return {
+    callbackUrl: `${ORIGIN}/oauth/callback`,
+    workerOrigin: ORIGIN,
+    secrets: {
+      clientId: true,
+      clientSecret: true,
+      eventSubSecret: true,
+      eventSubSecretValidFormat: true,
+      ...(overrides.secrets || {})
+    },
+    identity: {
+      configured: true,
+      source: "kv",
+      broadcasterLogin: "alice_live",
+      botLogin: "alice_bot",
+      ...(overrides.identity || {})
+    },
+    instructions: {
+      configured: true,
+      length: 12,
+      text: "Be friendly.",
+      ...(overrides.instructions || {})
+    },
+    botOAuth: {
+      connected: false,
+      ...(overrides.botOAuth || {})
+    },
+    broadcasterOAuth: {
+      authorized: false,
+      ...(overrides.broadcasterOAuth || {})
+    },
+    eventsub: {
+      chatMessage: null,
+      redemptions: null,
+      error: null,
+      ...(overrides.eventsub || {})
+    }
+  };
+}
+
+function mountSetupWizardClient(fetchImpl) {
+  const html = renderSetupWizardHtml();
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script, "expected inline setup script");
+
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      const classes = new Set(id === "destroyed-root" ? ["hidden"] : []);
+      const listeners = new Map();
+      elements.set(id, {
+        id,
+        value: "",
+        textContent: "",
+        className: "",
+        disabled: false,
+        checked: false,
+        classList: {
+          add: (cls) => classes.add(cls),
+          remove: (cls) => classes.delete(cls),
+          contains: (cls) => classes.has(cls)
+        },
+        addEventListener: (type, fn) => {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatchEvent: (type) => {
+          for (const fn of listeners.get(type) || []) {
+            fn({ target: elements.get(id) });
+          }
+        },
+        click: () => {
+          for (const fn of listeners.get("click") || []) {
+            fn({ target: elements.get(id) });
+          }
+        },
+        select: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+
+  const docListeners = new Map();
+  const winListeners = new Map();
+  let nowMs = 10_000;
+
+  const document = {
+    visibilityState: "visible",
+    getElementById: getEl,
+    querySelectorAll: () => [],
+    addEventListener: (type, fn) => {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    }
+  };
+
+  const window = {
+    location: { reload: () => {} },
+    addEventListener: (type, fn) => {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    }
+  };
+
+  const FakeDate = { now: () => nowMs };
+  const immediateTimeout = (fn) => {
+    fn();
+    return 0;
+  };
+
+  const run = new Function("document", "window", "fetch", "navigator", "confirm", "Date", "setTimeout", script);
+  run(
+    document,
+    window,
+    fetchImpl,
+    { clipboard: { writeText: async () => {} } },
+    () => true,
+    FakeDate,
+    immediateTimeout
+  );
+
+  return {
+    getEl,
+    document,
+    advanceTime: (ms) => {
+      nowMs += ms;
+    },
+    triggerVisibility: (state) => {
+      document.visibilityState = state;
+      for (const fn of docListeners.get("visibilitychange") || []) fn();
+    },
+    triggerFocus: () => {
+      for (const fn of winListeners.get("focus") || []) fn();
+    }
+  };
+}
+
+test("/setup client preserves unsaved edits and deliberately emptied fields across automatic and manual refreshes", async () => {
+  const statusQueue = [createDeferred()];
+  let statusCalls = 0;
+  let serverStatus = createStatusPayload({
+    identity: { configured: true, source: "kv", broadcasterLogin: "alice_live", botLogin: "alice_bot" },
+    instructions: { configured: true, length: 12, text: "Be friendly." },
+    botOAuth: { connected: false }
+  });
+
+  const ui = mountSetupWizardClient(async (path, init = {}) => {
+    if (path === "/setup/api/status" && init.method === "GET") {
+      statusCalls += 1;
+      if (statusCalls === 1) {
+        return statusQueue[0].promise;
+      }
+      return jsonResponse(serverStatus);
+    }
+    throw new Error(`unexpected fetch: ${init.method} ${path}`);
+  });
+
+  // Typing into a field before the initial status response arrives is preserved on initial hydration.
+  const broadcasterEl = ui.getEl("broadcaster-login");
+  broadcasterEl.value = "draft_channel";
+  broadcasterEl.dispatchEvent("input");
+
+  statusQueue[0].resolve(jsonResponse(serverStatus));
+  await flushMicrotasks();
+
+  assert.equal(broadcasterEl.value, "draft_channel");
+  assert.equal(ui.getEl("bot-login").value, "alice_bot");
+  assert.equal(ui.getEl("instructions-input").value, "Be friendly.");
+
+  // Deliberately clear instructions (with input event) and bot-login (even without input event), and edit broadcaster.
+  const instEl = ui.getEl("instructions-input");
+  instEl.value = "";
+  instEl.dispatchEvent("input");
+  const botEl = ui.getEl("bot-login");
+  botEl.value = "";
+  broadcasterEl.value = "unsaved_channel";
+  broadcasterEl.dispatchEvent("input");
+
+  // Automatic refresh on tab return updates status badges while preserving all unsaved/emptied fields.
+  serverStatus = createStatusPayload({
+    identity: { configured: true, source: "kv", broadcasterLogin: "alice_live", botLogin: "alice_bot" },
+    instructions: { configured: true, length: 12, text: "Be friendly." },
+    botOAuth: { connected: true },
+    broadcasterOAuth: { authorized: false }
+  });
+  ui.advanceTime(2000);
+  ui.triggerVisibility("visible");
+  await flushMicrotasks();
+
+  assert.equal(statusCalls, 2);
+  assert.equal(ui.getEl("bot-oauth-status").textContent, "Connected");
+  assert.equal(instEl.value, "");
+  assert.equal(botEl.value, "");
+  assert.equal(broadcasterEl.value, "unsaved_channel");
+
+  // Manual refreshes (top Refresh Status and Step 4 Refresh OAuth Status) behave identically.
+  serverStatus = createStatusPayload({
+    identity: { configured: true, source: "kv", broadcasterLogin: "alice_live", botLogin: "alice_bot" },
+    instructions: { configured: true, length: 12, text: "Be friendly." },
+    botOAuth: { connected: true },
+    broadcasterOAuth: { authorized: true }
+  });
+  ui.getEl("refresh-all-btn").click();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 3);
+  assert.equal(ui.getEl("badge-oauth").textContent, "Both connected");
+  assert.equal(instEl.value, "");
+  assert.equal(botEl.value, "");
+  assert.equal(broadcasterEl.value, "unsaved_channel");
+
+  ui.getEl("refresh-oauth-btn").click();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 4);
+  assert.equal(ui.getEl("oauth-msg").textContent, "Both Twitch accounts are connected!");
+  assert.equal(instEl.value, "");
+  assert.equal(botEl.value, "");
+  assert.equal(broadcasterEl.value, "unsaved_channel");
+});
+
+test("/setup client fetches fresh status after configuration mutations and ignores stale pre-mutation responses", async () => {
+  const statusDeferreds = [];
+  let statusCalls = 0;
+
+  const ui = mountSetupWizardClient(async (path, init = {}) => {
+    if (path === "/setup/api/status" && init.method === "GET") {
+      statusCalls += 1;
+      const d = createDeferred();
+      statusDeferreds.push(d);
+      return d.promise;
+    }
+    if (path === "/setup/api/instructions" && init.method === "POST") {
+      return jsonResponse({ ok: true });
+    }
+    if (path === "/setup/api/identity" && init.method === "POST") {
+      return jsonResponse({
+        ok: true,
+        identity: { broadcasterId: "111", broadcasterLogin: "new_chan", botId: "222", botLogin: "new_bot" }
+      });
+    }
+    if (path === "/setup/api/eventsub" && init.method === "POST") {
+      return jsonResponse({ ok: true, subscriptions: [{ type: "channel.chat.message" }] });
+    }
+    throw new Error(`unexpected fetch: ${init.method} ${path}`);
+  });
+
+  // 1. Initial load completes with instructions missing.
+  statusDeferreds[0].resolve(jsonResponse(createStatusPayload({
+    identity: { configured: false, source: "kv", broadcasterLogin: "", botLogin: "" },
+    instructions: { configured: false, length: 0, text: "" }
+  })));
+  await flushMicrotasks();
+  assert.equal(ui.getEl("badge-instructions").textContent, "Missing");
+
+  // 2. Start a background auto-refresh BEFORE saving instructions (held pending).
+  ui.advanceTime(2000);
+  ui.triggerFocus();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 2);
+
+  // Save instructions while request #2 is still in flight -> must initiate fresh request #3.
+  const instEl = ui.getEl("instructions-input");
+  instEl.value = "Keep replies concise.";
+  instEl.dispatchEvent("input");
+  ui.getEl("save-instructions-btn").click();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 3);
+
+  // Fresh #3 resolves FIRST, then stale pre-mutation #2 resolves LATER -> UI must stay fresh.
+  statusDeferreds[2].resolve(jsonResponse(createStatusPayload({
+    identity: { configured: false, source: "kv", broadcasterLogin: "", botLogin: "" },
+    instructions: { configured: true, length: 21, text: "Keep replies concise." }
+  })));
+  await flushMicrotasks();
+  assert.equal(ui.getEl("badge-instructions").textContent, "Saved (21 chars)");
+
+  statusDeferreds[1].resolve(jsonResponse(createStatusPayload({
+    identity: { configured: false, source: "kv", broadcasterLogin: "", botLogin: "" },
+    instructions: { configured: false, length: 0, text: "" }
+  })));
+  await flushMicrotasks();
+  assert.equal(ui.getEl("badge-instructions").textContent, "Saved (21 chars)");
+
+  // 3. Start another pre-mutation refresh (#4), save identity -> starts fresh #5.
+  //    Even if stale #4 resolves BEFORE fresh #5, stale #4 must be ignored.
+  ui.advanceTime(2000);
+  ui.triggerVisibility("visible");
+  await flushMicrotasks();
+  assert.equal(statusCalls, 4);
+
+  ui.getEl("broadcaster-login").value = "new_chan";
+  ui.getEl("bot-login").value = "new_bot";
+  ui.getEl("save-identity-btn").click();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 5);
+
+  statusDeferreds[3].resolve(jsonResponse(createStatusPayload({
+    identity: { configured: false, source: "kv", broadcasterLogin: "", botLogin: "" },
+    instructions: { configured: false, length: 0, text: "" }
+  })));
+  await flushMicrotasks();
+  assert.equal(ui.getEl("badge-instructions").textContent, "Saved (21 chars)");
+
+  statusDeferreds[4].resolve(jsonResponse(createStatusPayload({
+    identity: { configured: true, source: "kv", broadcasterLogin: "new_chan", botLogin: "new_bot" },
+    instructions: { configured: true, length: 21, text: "Keep replies concise." }
+  })));
+  await flushMicrotasks();
+  assert.equal(ui.getEl("badge-identity").textContent, "Configured (KV)");
+  assert.equal(ui.getEl("label-bot-login").textContent, "new_bot");
+
+  // 4. EventSub registration while an auto-refresh (#6) is in flight initiates fresh #7.
+  ui.advanceTime(2000);
+  ui.triggerFocus();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 6);
+
+  ui.getEl("register-eventsub-btn").click();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 7);
+
+  statusDeferreds[6].resolve(jsonResponse(createStatusPayload({
+    identity: { configured: true, source: "kv", broadcasterLogin: "new_chan", botLogin: "new_bot" },
+    instructions: { configured: true, length: 21, text: "Keep replies concise." },
+    eventsub: { chatMessage: { status: "enabled" }, redemptions: null, error: null }
+  })));
+  await flushMicrotasks();
+  assert.equal(ui.getEl("badge-eventsub").textContent, "Enabled");
+  statusDeferreds[5].resolve(jsonResponse(createStatusPayload({
+    eventsub: { chatMessage: null, redemptions: null, error: null }
+  })));
+  await flushMicrotasks();
+  assert.equal(ui.getEl("badge-eventsub").textContent, "Enabled");
+});
+
+test("/setup client deduplicates concurrent automatic refresh events and stops after self-destruct", async () => {
+  const statusDeferreds = [];
+  let statusCalls = 0;
+
+  const ui = mountSetupWizardClient(async (path, init = {}) => {
+    if (path === "/setup/api/status" && init.method === "GET") {
+      statusCalls += 1;
+      const d = createDeferred();
+      statusDeferreds.push(d);
+      return d.promise;
+    }
+    if (path === "/setup/api/complete" && init.method === "POST") {
+      return jsonResponse({ ok: true, destroyed: true });
+    }
+    throw new Error(`unexpected fetch: ${init.method} ${path}`);
+  });
+
+  // Initial load completes.
+  statusDeferreds[0].resolve(jsonResponse(createStatusPayload({ botOAuth: { connected: false } })));
+  await flushMicrotasks();
+  assert.equal(statusCalls, 1);
+
+  // Move past debounce window and fire visibilitychange + focus + manual refresh concurrently.
+  ui.advanceTime(2000);
+  ui.triggerVisibility("visible");
+  ui.triggerFocus();
+  ui.getEl("refresh-all-btn").click();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 2, "concurrent refreshes must share a single in-flight request");
+
+  statusDeferreds[1].resolve(jsonResponse(createStatusPayload({ botOAuth: { connected: true } })));
+  await flushMicrotasks();
+  assert.equal(ui.getEl("bot-oauth-status").textContent, "Connected");
+
+  // Rapid focus within debounce window does not issue another fetch.
+  ui.advanceTime(500);
+  ui.triggerFocus();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 2);
+
+  // After debounce window, focus issues a new refresh.
+  ui.advanceTime(1500);
+  ui.triggerFocus();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 3);
+  statusDeferreds[2].resolve(jsonResponse(createStatusPayload({ botOAuth: { connected: true } })));
+  await flushMicrotasks();
+
+  // After completing setup, wizard-root is hidden and auto-refresh does not fire.
+  ui.getEl("complete-btn").click();
+  await flushMicrotasks();
+  assert.equal(ui.getEl("wizard-root").classList.contains("hidden"), true);
+  ui.advanceTime(5000);
+  ui.triggerVisibility("visible");
+  ui.triggerFocus();
+  await flushMicrotasks();
+  assert.equal(statusCalls, 3);
 });

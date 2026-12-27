@@ -325,7 +325,8 @@ test("/admin enforces auth/CSRF/CSP, serves simplified sidebar UI without Reload
   assert.doesNotThrow(() => new Function(dashScript), "dashboard script must be valid JS");
 
   // Tampered cookie is rejected.
-  assert.equal((await authedRequest(env, "/admin/api/config", "GET", cookie.slice(0, -2) + "ff")).status, 401);
+  const tamperedCookie = cookie.slice(0, -2) + (cookie.endsWith("ff") ? "00" : "ff");
+  assert.equal((await authedRequest(env, "/admin/api/config", "GET", tamperedCookie)).status, 401);
 });
 
 test("/admin returns Twitch avatars for connected accounts, defaults Core/Mentions/Emotes ON, and handles per-feature Point Redemption toggle with permission popup", async () => {
