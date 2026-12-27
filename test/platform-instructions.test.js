@@ -133,7 +133,7 @@ test("enqueueTwitchMessage attaches supplementaryContext only when a recognized 
         };
       }
     },
-    MICHANBOT_QUEUE: {
+    REPLY_QUEUE: {
       async send(job) { jobs.push(job); }
     }
   });

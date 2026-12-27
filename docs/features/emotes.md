@@ -30,7 +30,7 @@ Helps your bot understand what your channel's custom emotes mean in chat, and le
 | Emotes switch (`TWITCH_CONFIG["features"].emotes`) | **ON** by default | Toggle in `/admin → Emotes` (also paused when Core is OFF or `MODULE_EMOTES="disabled"`) |
 | Emote glossary (`TWITCH_CONFIG["emotes"]`) | Empty; max **500 entries** in `/admin` | Codes: `2–64` `[A-Za-z0-9_]` chars; meanings: up to **500 chars** (blank channel emotes are omitted on save) |
 | Usable emotes in prompt | Max **40** | Prevents emote list from crowding out instructions |
-| Required bot scope | `user:read:emotes` | Requested automatically during bot OAuth (stored in `TWITCH_TOKENS` or legacy `MICHANBOT_TOKENS` KV) |
+| Required bot scope | `user:read:emotes` | Requested automatically during bot OAuth (stored in `TWITCH_TOKENS` KV) |
 
 ## Limitations & edge cases
 

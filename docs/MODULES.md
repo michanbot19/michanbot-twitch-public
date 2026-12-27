@@ -3,7 +3,7 @@
 `michanbot-twitch` separates transport, configuration, and feature modules under strict TypeScript (`src/`):
 
 - `src/worker.ts` / `src/worker-core.ts` — HTTP router (`/`, `/twitch`, `/oauth/*`, `/setup`, `/admin`), Queue consumer (`queue()`), Cron dispatcher, and legacy transitional RPC entrypoint (`deliverReply`, `deliverDiagnosticFailure`, `getBrainInstructions`, `getContextEntries`, `getViewerBroadcastLanguage`).
-- `src/config/` — Binding helpers (`bindings.ts` for `BRAIN_SERVICE`, `REPLY_QUEUE`, `TWITCH_TOKENS` with legacy `MICHANBOT_BRAIN` / `MICHANBOT_QUEUE` / `MICHANBOT_TOKENS` fallbacks) and KV/Wrangler identity helpers (`identity.ts`).
+- `src/config/` — Binding helpers (`bindings.ts` for `BRAIN_SERVICE`, `REPLY_QUEUE`, `TWITCH_TOKENS`) and KV/Wrangler identity helpers (`identity.ts`).
 - `src/eventsub/` — HMAC-SHA256 webhook verification (`signature.ts`), EventSub normalization (`normalize.ts`), D1-backed enqueue deduplication & queue publishing (`queue.ts`), and webhook handler (`webhook.ts`).
 - `src/queue/` — One-way Cloudflare Queue consumer (`consumer.ts`) that loads Twitch platform context, invokes Brain's `processTwitchMessage()` / `finalizeTwitchDelivery()` RPCs, resolves broadcast-language continuations locally, and dispatches replies/diagnostics.
 - `src/delivery/` — Chat reply validation (`validate.ts`), D1-backed delivery deduplication (`dedup.ts` → `twitch_message_dedup`), Twitch Helix send (`twitch.ts`), opt-in diagnostic failure delivery (`diagnostic.ts`), emote reply sanitization, and orchestration (`service.ts`).

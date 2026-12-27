@@ -35,7 +35,7 @@ test("successful Queue enqueue is acknowledged even if its D1 marker write fails
         };
       }
     },
-    MICHANBOT_QUEUE: {
+    REPLY_QUEUE: {
       async send(job) { jobs.push(job); }
     }
   };
@@ -57,7 +57,7 @@ test("confirmed Twitch send is acknowledged even if its D1 marker write fails", 
     const env = {
     ...identityEnv,
       TWITCH_CLIENT_ID: "test-client",
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get(key) {
           if (key === "bot_oauth") {
             return { access_token: "cached", expires_at: Date.now() + 3600000 };

@@ -110,15 +110,15 @@ test("HMAC rejects a tampered body before any queue interactions", async () => {
   const env = {
     ...identityEnv,
     TWITCH_EVENTSUB_SECRET: "example-secret",
-    MICHANBOT_TOKENS: { get() { throw new Error("unverified message reached KV"); } },
-    MICHANBOT_QUEUE: { send() { throw new Error("unverified message reached queue"); } }
+    TWITCH_TOKENS: { get() { throw new Error("unverified message reached KV"); } },
+    REPLY_QUEUE: { send() { throw new Error("unverified message reached queue"); } }
   };
   assert.equal(await verifyTwitchSignature(request, raw, env.TWITCH_EVENTSUB_SECRET), true);
   const response = await handleTwitchWebhook(request, env);
   assert.equal(response.status, 403);
 });
 
-test("queue module skips deduplication for ordinary chat and never touches MICHANBOT_TOKENS or D1", async () => {
+test("queue module skips deduplication for ordinary chat and never touches TWITCH_TOKENS or D1", async () => {
   const input = twitchEventToMessage({
     broadcaster_user_id: "100000001",
     chatter_user_id: "222", chatter_user_login: "viewer",
@@ -127,14 +127,14 @@ test("queue module skips deduplication for ordinary chat and never touches MICHA
   const queued = [];
   const env = {
     ...identityEnv,
-    MICHANBOT_TOKENS: {
-      async get() { throw new Error("must not read MICHANBOT_TOKENS on enqueue"); },
-      async put() { throw new Error("must not write MICHANBOT_TOKENS on enqueue"); }
+    TWITCH_TOKENS: {
+      async get() { throw new Error("must not read TWITCH_TOKENS on enqueue"); },
+      async put() { throw new Error("must not write TWITCH_TOKENS on enqueue"); }
     },
     TWITCH_REMINDERS_DB: {
       prepare() { throw new Error("ordinary chat must not query D1 on enqueue"); }
     },
-    MICHANBOT_QUEUE: { async send(payload) { queued.push(payload); } }
+    REPLY_QUEUE: { async send(payload) { queued.push(payload); } }
   };
   assert.equal((await enqueueTwitchMessage(env, input)).status, 200);
   assert.deepEqual(queued, [{ version: 1, message: input }]);
@@ -150,9 +150,9 @@ test("queue module deduplicates bot mentions in D1 with legacy and current keys 
   const before = Date.now();
   const env = {
     ...identityEnv,
-    MICHANBOT_TOKENS: {
-      async get() { throw new Error("must not read MICHANBOT_TOKENS on enqueue"); },
-      async put() { throw new Error("must not write MICHANBOT_TOKENS on enqueue"); }
+    TWITCH_TOKENS: {
+      async get() { throw new Error("must not read TWITCH_TOKENS on enqueue"); },
+      async put() { throw new Error("must not write TWITCH_TOKENS on enqueue"); }
     },
     TWITCH_REMINDERS_DB: {
       prepare(sql) {
@@ -170,7 +170,7 @@ test("queue module deduplicates bot mentions in D1 with legacy and current keys 
         };
       }
     },
-    MICHANBOT_QUEUE: { async send(payload) { queued.push(payload); } }
+    REPLY_QUEUE: { async send(payload) { queued.push(payload); } }
   };
   assert.equal((await enqueueTwitchMessage(env, input)).status, 200);
   assert.equal(lookups.length, 1);
@@ -205,7 +205,7 @@ test("legacy dedup key in D1 suppresses mention queue send and new marker", asyn
         };
       }
     },
-    MICHANBOT_QUEUE: { async send() { throw new Error("duplicate must not enqueue"); } }
+    REPLY_QUEUE: { async send() { throw new Error("duplicate must not enqueue"); } }
   };
   assert.equal(await (await enqueueTwitchMessage(env, input)).text(), "OK");
 });
@@ -229,7 +229,7 @@ test("OAuth handler consumes state and rejects the wrong bot without storing cre
       TWITCH_CLIENT_ID: "client",
       TWITCH_CLIENT_SECRET: "secret",
       TWITCH_REDIRECT_URI: "https://example.test/oauth/callback",
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get(key) { assert.equal(key, "oauth_state:test-state"); return "1"; },
         async delete(key) { deleted.push(key); },
         async put(key) { writes.push(key); }

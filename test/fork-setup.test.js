@@ -89,13 +89,10 @@ test("template is intentionally not deployable until the user supplies required 
   wizardFromTemplate.d1_databases[0].database_id = "11111111-2222-4333-8444-555555555555";
   assert.deepEqual(validateForkConfig(wizardFromTemplate), []);
 
-  // Legacy binding names without queues.consumers also pass for zero-downtime migration.
-  const legacyConfig = JSON.parse(JSON.stringify(wizardFromTemplate));
-  legacyConfig.services[0].binding = "MICHANBOT_BRAIN";
-  legacyConfig.queues.producers[0].binding = "MICHANBOT_QUEUE";
-  delete legacyConfig.queues.consumers;
-  legacyConfig.kv_namespaces[0].binding = "MICHANBOT_TOKENS";
-  assert.deepEqual(validateForkConfig(legacyConfig), []);
+  // Missing queues.consumers is rejected now that Twitch owns Queue consumption.
+  const withoutConsumer = JSON.parse(JSON.stringify(wizardFromTemplate));
+  delete withoutConsumer.queues.consumers;
+  assert.ok(validateForkConfig(withoutConsumer).some(x => x.includes("queues.consumers[0].queue")));
 
   // Placeholder or partial identity vars remain rejected when uncommented/configured.
   const withPlaceholders = JSON.parse(JSON.stringify(wizardFromTemplate));

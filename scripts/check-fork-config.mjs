@@ -121,15 +121,11 @@ export function validateForkConfig(config, { checkProductionCollision = true } =
       `Do not put ${secret} in vars; use 'npx wrangler secret put ${secret}'.`);
   }
 
-  const kv = config.kv_namespaces?.find?.(
-    x => x.binding === "TWITCH_TOKENS" || x.binding === "MICHANBOT_TOKENS"
-  );
-  const prodTokensKv = prod?.kv_namespaces?.find?.(
-    x => x.binding === "TWITCH_TOKENS" || x.binding === "MICHANBOT_TOKENS"
-  );
+  const kv = config.kv_namespaces?.find?.(x => x.binding === "TWITCH_TOKENS");
+  const prodTokensKv = prod?.kv_namespaces?.find?.(x => x.binding === "TWITCH_TOKENS");
   add(typeof kv?.id === "string" && /^[a-f0-9]{32}$/i.test(kv.id) &&
     (!prod || (kv.id !== prodTokensKv?.id && !prod.kv_namespaces?.some(x => x.id === kv.id))),
-    "kv_namespaces TWITCH_TOKENS (or legacy MICHANBOT_TOKENS) needs your own 32-character KV namespace ID.");
+    "kv_namespaces TWITCH_TOKENS needs your own 32-character KV namespace ID.");
 
   const configKv = config.kv_namespaces?.find?.(x => x.binding === "TWITCH_CONFIG");
   add(typeof configKv?.id === "string" && /^[a-f0-9]{32}$/i.test(configKv.id) &&
@@ -142,29 +138,23 @@ export function validateForkConfig(config, { checkProductionCollision = true } =
     (!prod || d1.database_id !== prod.d1_databases?.[0]?.database_id),
     "d1_databases TWITCH_REMINDERS_DB needs your own D1 database UUID.");
 
-  const queue = config.queues?.producers?.find?.(
-    x => x.binding === "REPLY_QUEUE" || x.binding === "MICHANBOT_QUEUE"
-  );
+  const queue = config.queues?.producers?.find?.(x => x.binding === "REPLY_QUEUE");
   const prodQueueName = prod?.queues?.producers?.[0]?.queue;
   add(validName(queue?.queue) && (!prod || queue.queue !== prodQueueName),
-    "queues.producers REPLY_QUEUE (or legacy MICHANBOT_QUEUE) must reference your own Cloudflare Queue.");
+    "queues.producers REPLY_QUEUE must reference your own Cloudflare Queue.");
 
   const consumers = config.queues?.consumers;
-  if (consumers !== undefined) {
-    const consumer = Array.isArray(consumers) ? consumers[0] : null;
-    add(
-      validName(consumer?.queue) &&
-      (!validName(queue?.queue) || consumer.queue === queue.queue) &&
-      (!prod || consumer.queue !== prodQueueName),
-      "queues.consumers[0].queue must match your REPLY_QUEUE producer queue name (no placeholders)."
-    );
-  }
-
-  const brain = config.services?.find?.(
-    x => x.binding === "BRAIN_SERVICE" || x.binding === "MICHANBOT_BRAIN"
+  const consumer = Array.isArray(consumers) ? consumers[0] : null;
+  add(
+    validName(consumer?.queue) &&
+    (!validName(queue?.queue) || consumer.queue === queue.queue) &&
+    (!prod || consumer.queue !== prodQueueName),
+    "queues.consumers[0].queue must match your REPLY_QUEUE producer queue name (no placeholders)."
   );
+
+  const brain = config.services?.find?.(x => x.binding === "BRAIN_SERVICE");
   add(validName(brain?.service) && (!prod || brain.service !== prod.services?.[0]?.service),
-    "services BRAIN_SERVICE (or legacy MICHANBOT_BRAIN) must reference your own deployed Brain Worker.");
+    "services BRAIN_SERVICE must reference your own deployed Brain Worker.");
   if (brain?.environment !== undefined) {
     add(typeof brain.environment === "string" && brain.environment.length > 0,
       "services BRAIN_SERVICE environment must be a non-empty string when specified.");

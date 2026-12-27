@@ -10,7 +10,7 @@ function makeTwitchEnv(overrides = {}) {
     ...identityEnv,
     TWITCH_CLIENT_ID: "test-client-id",
     TWITCH_CLIENT_SECRET: "test-client-secret",
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get(key) {
         if (key === "bot_oauth") {
           return {
@@ -120,7 +120,7 @@ test("lookupViewerBroadcastLanguage rejects invalid userIds without calling OAut
   let fetchCalled = false;
   let kvCalled = false;
   const env = makeTwitchEnv({
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get() { kvCalled = true; return null; }
     }
   });
@@ -201,7 +201,7 @@ test("lookupViewerBroadcastLanguage handles rate limits, HTTP errors, timeouts, 
 
   const missingToken = await lookupViewerBroadcastLanguage(
     makeTwitchEnv({
-      MICHANBOT_TOKENS: { async get() { return null; } }
+      TWITCH_TOKENS: { async get() { return null; } }
     }),
     { userId: "555555" },
     async () => new Response(""),

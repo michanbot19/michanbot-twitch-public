@@ -4,13 +4,13 @@ import { CONFIG } from "../config.ts";
 import { getTokensKv, type TokensKvEnv } from "../config/bindings.ts";
 import { getTwitchIdentity } from "../config/identity.ts";
 
-/** KV key in TWITCH_TOKENS (or legacy MICHANBOT_TOKENS) storing the bot account OAuth token. */
+/** KV key in TWITCH_TOKENS storing the bot account OAuth token. */
 export const BOT_OAUTH_TOKEN_KEY = "bot_oauth";
-/** KV key in TWITCH_TOKENS (or legacy MICHANBOT_TOKENS) storing the broadcaster's read-only Channel Points token. */
+/** KV key in TWITCH_TOKENS storing the broadcaster's read-only Channel Points token. */
 export const BROADCASTER_REDEMPTIONS_TOKEN_KEY = "broadcaster_redemptions_oauth";
 /** Read-only Twitch scope required to read custom Channel Points rewards and redemptions. */
 export const BROADCASTER_REDEMPTIONS_SCOPE = "channel:read:redemptions";
-/** Non-secret KV key in TWITCH_TOKENS (or legacy MICHANBOT_TOKENS) recording periodic OAuth validation state. */
+/** Non-secret KV key in TWITCH_TOKENS recording periodic OAuth validation state. */
 export const OAUTH_VALIDATION_STATUS_KEY = "oauth_validation_status";
 /** Non-secret KV key in TWITCH_CONFIG recording broadcaster EventSub scope grant timestamps. */
 export const TWITCH_BROADCASTER_GRANTS_KEY = "broadcaster_grants";

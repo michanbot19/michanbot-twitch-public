@@ -362,7 +362,7 @@ Complete **both** browser flows below, paying strict attention to which Twitch a
      ```text
      Bot (<bot_login>) OAuth connected successfully!
      ```
-     The Worker stores the bot's access token and refresh token in `TWITCH_TOKENS` (or legacy `MICHANBOT_TOKENS`) KV under `"bot_oauth"` and refreshes it automatically.
+     The Worker stores the bot's access token and refresh token in `TWITCH_TOKENS` KV under `"bot_oauth"` and refreshes it automatically.
      *(If you accidentally signed in as the Main Streamer Account, the Worker refuses with HTTP `403: Wrong Twitch account. Please authorize as <bot_login>.`)*
   7. *(Optional — only if you want the bot to use your channel's **follower** emotes in Emote Replies)*: Have your **Bot Account** follow your Main Streamer channel on Twitch. Following is not required and is never assumed.
   8. *(Optional — only if enabling Follower Greeting)*: While still signed in as the **Bot Account**, open `https://<your-twitch-worker-name>.<your-subdomain>.workers.dev/oauth/start?feature=follows` and approve `moderator:read:followers`.
@@ -513,8 +513,8 @@ Confirm every created subscription has `"status": "enabled"`.
    @<bot_login> hello!
    ```
 3. You should see:
-   - `michanbot-twitch` receives the verified EventSub webhook and enqueues the message to `REPLY_QUEUE` (or legacy `MICHANBOT_QUEUE`).
-   - `michanbot-twitch`'s Queue consumer loads Twitch platform context, calls `BRAIN_SERVICE.processTwitchMessage()` (or legacy `MICHANBOT_BRAIN`), and receives the generated reply from `michanbot-brain`.
+   - `michanbot-twitch` receives the verified EventSub webhook and enqueues the message to `REPLY_QUEUE`.
+   - `michanbot-twitch`'s Queue consumer loads Twitch platform context, calls `BRAIN_SERVICE.processTwitchMessage()`, and receives the generated reply from `michanbot-brain`.
    - `michanbot-twitch` posts the reply directly in chat as the **Bot Account**.
 
 ### Common Setup Issues

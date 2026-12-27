@@ -63,42 +63,23 @@ test("MiChanBotTwitch default Worker entrypoint exposes queue() consumer method"
   assert.match(workerSource, /handleTwitchQueue\(batch, this\.env\)/);
 });
 
-test("config bindings support TWITCH_TOKENS, REPLY_QUEUE, and BRAIN_SERVICE with legacy fallback", async () => {
-  const primaryTokens = { async get() { return { access_token: "example-access-a", expires_at: Date.now() + 600_000 }; } };
-  const fallbackTokens = { async get() { return { access_token: "example-access-b", expires_at: Date.now() + 600_000 }; } };
-  const primaryQueue = { async send() {} };
-  const fallbackQueue = { async send() {} };
-  const primaryBrain = { async generateText() { return { text: "p", model: "m" }; } };
-  const fallbackBrain = { async generateText() { return { text: "f", model: "m" }; } };
+test("config bindings resolve TWITCH_TOKENS, REPLY_QUEUE, and BRAIN_SERVICE", async () => {
+  const tokensKv = { async get() { return { access_token: "example-access-a", expires_at: Date.now() + 600_000 }; } };
+  const replyQueue = { async send() {} };
+  const brainService = { async generateText() { return { text: "p", model: "m" }; } };
 
-  const bothEnv = {
-    TWITCH_TOKENS: primaryTokens,
-    MICHANBOT_TOKENS: fallbackTokens,
-    REPLY_QUEUE: primaryQueue,
-    MICHANBOT_QUEUE: fallbackQueue,
-    BRAIN_SERVICE: primaryBrain,
-    MICHANBOT_BRAIN: fallbackBrain
+  const env = {
+    TWITCH_TOKENS: tokensKv,
+    REPLY_QUEUE: replyQueue,
+    BRAIN_SERVICE: brainService
   };
-  assert.equal(getTokensKv(bothEnv), primaryTokens);
-  assert.equal(getTokensKvBindingName(bothEnv), "TWITCH_TOKENS");
-  assert.equal(getReplyQueue(bothEnv), primaryQueue);
-  assert.equal(getReplyQueueBindingName(bothEnv), "REPLY_QUEUE");
-  assert.equal(getBrainService(bothEnv), primaryBrain);
-  assert.equal(getBrainServiceBindingName(bothEnv), "BRAIN_SERVICE");
-  assert.equal(await getBotAccessToken(bothEnv), "example-access-a");
-
-  const legacyOnlyEnv = {
-    MICHANBOT_TOKENS: fallbackTokens,
-    MICHANBOT_QUEUE: fallbackQueue,
-    MICHANBOT_BRAIN: fallbackBrain
-  };
-  assert.equal(getTokensKv(legacyOnlyEnv), fallbackTokens);
-  assert.equal(getTokensKvBindingName(legacyOnlyEnv), "MICHANBOT_TOKENS");
-  assert.equal(getReplyQueue(legacyOnlyEnv), fallbackQueue);
-  assert.equal(getReplyQueueBindingName(legacyOnlyEnv), "MICHANBOT_QUEUE");
-  assert.equal(getBrainService(legacyOnlyEnv), fallbackBrain);
-  assert.equal(getBrainServiceBindingName(legacyOnlyEnv), "MICHANBOT_BRAIN");
-  assert.equal(await getBotAccessToken(legacyOnlyEnv), "example-access-b");
+  assert.equal(getTokensKv(env), tokensKv);
+  assert.equal(getTokensKvBindingName(env), "TWITCH_TOKENS");
+  assert.equal(getReplyQueue(env), replyQueue);
+  assert.equal(getReplyQueueBindingName(env), "REPLY_QUEUE");
+  assert.equal(getBrainService(env), brainService);
+  assert.equal(getBrainServiceBindingName(env), "BRAIN_SERVICE");
+  assert.equal(await getBotAccessToken(env), "example-access-a");
 
   // Generic REPLY_QUEUE works directly with enqueueTwitchMessage.
   const sent = [];
@@ -254,7 +235,7 @@ test("queue consumer releases claimed intro, sends diagnostic failure, and retri
 
   const env = {
     ...identityEnv,
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; },
       async processTwitchMessage() {
         return {

@@ -168,8 +168,7 @@ export async function getBotAccessToken(
 
 /**
  * Retrieve and auto-refresh the broadcaster's read-only `channel:read:redemptions`
- * User Access Token stored under `TWITCH_TOKENS["broadcaster_redemptions_oauth"]`
- * (or legacy `MICHANBOT_TOKENS`).
+ * User Access Token stored under `TWITCH_TOKENS["broadcaster_redemptions_oauth"]`.
  * Used by `/admin` to read the channel's custom Channel Points rewards via Helix.
  */
 export async function getBroadcasterRedemptionsAccessToken(

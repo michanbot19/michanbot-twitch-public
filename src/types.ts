@@ -187,7 +187,7 @@ export interface DiagnoseTwitchReplyRpcInput {
   readonly skipDelivery?: boolean;
 }
 
-/** Private Brain RPCs accessible through the BRAIN_SERVICE (or legacy MICHANBOT_BRAIN) service binding. */
+/** Private Brain RPCs accessible through the `BRAIN_SERVICE` service binding. */
 export interface TwitchBrainGenerator {
   generateText(input: {
     prompt: string;
@@ -219,18 +219,12 @@ export interface TwitchEnvironment {
   ADMIN_TOKEN?: string;
   /** Shared config namespace; Twitch-only instructions live at key "instructions", optional emote glossary at "emotes", optional redemption rules at "redemptions", optional follower greeting at "follows", optional break reminder settings at "reminders", and optional /setup identity at "identity". */
   TWITCH_CONFIG: ConfigKV;
-  /** Preferred generic OAuth token KV binding (falls back to legacy MICHANBOT_TOKENS). */
+  /** OAuth tokens KV binding. */
   TWITCH_TOKENS?: TokenKV;
-  /** Legacy OAuth token KV binding kept for zero-downtime compatibility. */
-  MICHANBOT_TOKENS?: TokenKV;
-  /** Preferred generic reply Queue producer binding (falls back to legacy MICHANBOT_QUEUE). */
+  /** Reply Queue producer binding. */
   REPLY_QUEUE?: TwitchQueueProducer;
-  /** Legacy reply Queue producer binding kept for zero-downtime compatibility. */
-  MICHANBOT_QUEUE?: TwitchQueueProducer;
-  /** Preferred generic Brain service binding (falls back to legacy MICHANBOT_BRAIN). */
+  /** Brain Worker service binding. */
   BRAIN_SERVICE?: TwitchBrainGenerator;
-  /** Legacy Brain service binding kept for zero-downtime compatibility. */
-  MICHANBOT_BRAIN?: TwitchBrainGenerator;
   TWITCH_REMINDERS_DB: RemindersDatabase;
   MODULE_DELIVERY?: string;
   MODULE_REMINDERS?: string;

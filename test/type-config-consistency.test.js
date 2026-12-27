@@ -148,7 +148,7 @@ test("EventSub mention enqueue marker uses one-hour TTL in D1 and the existing Q
         };
       }
     },
-    MICHANBOT_QUEUE: {
+    REPLY_QUEUE: {
       async send(body) { jobs.push(body); }
     }
   };

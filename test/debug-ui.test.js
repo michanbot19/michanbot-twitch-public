@@ -38,7 +38,7 @@ function createAdminEnv(overrides = {}) {
     TWITCH_CONFIG: createMockKv({
       instructions: "SECRET_TWITCH_INSTRUCTIONS_DO_NOT_LEAK"
     }),
-    MICHANBOT_TOKENS: createMockKv({
+    TWITCH_TOKENS: createMockKv({
       bot_oauth: JSON.stringify({
         access_token: "bot-oauth-token-never-leak",
         refresh_token: "bot-refresh-token-never-leak",
@@ -55,8 +55,8 @@ function createAdminEnv(overrides = {}) {
         };
       }
     },
-    MICHANBOT_QUEUE: { async send() {} },
-    MICHANBOT_BRAIN: {
+    REPLY_QUEUE: { async send() {} },
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "gemini-primary" }; },
       async getHealthDiagnostics() {
         return {
@@ -257,7 +257,7 @@ test("GET /admin/api/debug/health reports healthy Twitch + Brain status without 
 
 test("GET /admin/api/debug/health catches wrong bot OAuth account, revoked EventSub, and Twitch↔Brain BOT_LOGIN mismatch", async () => {
   const env = createAdminEnv({
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; },
       async getHealthDiagnostics() {
         return {
@@ -318,7 +318,7 @@ test("GET /admin/api/debug/health catches wrong bot OAuth account, revoked Event
 
 test("GET /admin/api/debug/health flags outdated EventSub account condition and missing OAuth chat scopes", async () => {
   const env = createAdminEnv({
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; }
       // Simulates older Brain Worker without getHealthDiagnostics RPC
     }
@@ -366,7 +366,7 @@ test("POST /admin/api/debug/test-reply runs full end-to-end test, attaches emote
       instructions: "Friendly Twitch bot instructions",
       emotes: JSON.stringify({ sampleWave: "waving hello" })
     }),
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; },
       async diagnoseTwitchReply(input) {
         receivedInputs.push(input);
@@ -455,7 +455,6 @@ test("POST /admin/api/debug/test-reply delivers locally when Brain returns ready
       }
     }
   });
-  delete env.MICHANBOT_BRAIN;
 
   const oldFetch = globalThis.fetch;
   let mode = "ok";
@@ -508,7 +507,7 @@ test("POST /admin/api/debug/test-reply fails cleanly at Twitch preflight when in
 
   // 2. Brain Worker not updated yet (missing diagnoseTwitchReply)
   const oldBrainEnv = createAdminEnv({
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; }
     }
   });

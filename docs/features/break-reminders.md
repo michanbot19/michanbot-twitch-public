@@ -37,7 +37,7 @@ No extra Twitch OAuth scopes are required beyond Core. You can also click **Send
 - **Stream restarts reset the timer:** Because slots are keyed by Twitch's `stream_id` and `started_at`, a disconnect that creates a new Twitch stream session restarts the countdown from 0.
 - **Changing the interval mid-stream recalculates slots:** New slots are evaluated against the current stream's `started_at`, which can shift when the next reminder fires.
 - **Fixed language (3 choices):** Reminders use the configured `English`, `Thai`, or `Japanese` setting (they do not use per-viewer Language Adaptation). Thai reminders additionally require at least 5 Thai characters to pass validation.
-- **Not saved to chat memory:** Reminders are sent directly via Brain's `generateText()` RPC over `BRAIN_SERVICE` (or legacy `MICHANBOT_BRAIN`) and are not inserted into Brain's `chat_messages` table.
+- **Not saved to chat memory:** Reminders are sent directly via Brain's `generateText()` RPC over `BRAIN_SERVICE` and are not inserted into Brain's `chat_messages` table.
 
 ## Related docs
 

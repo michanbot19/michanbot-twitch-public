@@ -201,7 +201,7 @@ export async function startOAuth(
  * authorization, while preserving the combined flow when called without parameters.
  * Flows granting only `channel:bot` still discard the broadcaster token immediately;
  * flows granting `channel:read:redemptions` persist a read-only broadcaster token in
- * `MICHANBOT_TOKENS` so `/admin` can list the channel's custom rewards from Twitch.
+ * `TWITCH_TOKENS` so `/admin` can list the channel's custom rewards from Twitch.
  */
 export async function startBroadcasterOAuth(
   env: TwitchEnvironment,

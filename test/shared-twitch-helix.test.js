@@ -12,7 +12,7 @@ function env() {
   return {
     ...identityEnv,
     TWITCH_CLIENT_ID: "test-client",
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get(key, kind) {
         assert.equal(key, "bot_oauth");
         assert.equal(kind, "json");
@@ -29,7 +29,7 @@ test("shared Helix headers preserve cached bot token, client ID and configuratio
   });
   await assert.rejects(
     getTwitchHelixHeaders({
-      MICHANBOT_TOKENS: { async get() { throw new Error("must not access KV"); } }
+      TWITCH_TOKENS: { async get() { throw new Error("must not access KV"); } }
     }, "no bot token"),
     /TWITCH_CLIENT_ID is missing or empty/
   );
