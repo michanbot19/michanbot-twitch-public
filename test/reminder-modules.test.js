@@ -190,10 +190,10 @@ test("runReminderCheck respects custom KV interval, language, and instructions w
           instructions: "Post a cheerful hydration and hand-stretch check-in."
         })
       }),
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get() { return { access_token: "cached", expires_at: Date.now() + 3600000 }; }
       },
-      MICHANBOT_BRAIN: {
+      BRAIN_SERVICE: {
         async generateText(input) {
           brainCalls.push(input);
           return { text: "お水を飲んで手首をほぐそうね！", model: "test" };

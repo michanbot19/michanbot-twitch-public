@@ -196,7 +196,7 @@ test("handleTwitchWebhook enqueues matching redemption once, skips unmatched rew
       }
     },
     TWITCH_REMINDERS_DB: db,
-    MICHANBOT_QUEUE: { async send(job) { queued.push(job); } }
+    REPLY_QUEUE: { async send(job) { queued.push(job); } }
   };
 
   const payload = {
@@ -277,7 +277,7 @@ test("broadcaster OAuth stores read-only token when channel:read:redemptions is 
     TWITCH_CLIENT_ID: "client-id",
     TWITCH_CLIENT_SECRET: "client-secret",
     TWITCH_REDIRECT_URI: "https://example.test/oauth/callback",
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async put(key, value) { stored.set(key, value); },
       async get(key, type) {
         const val = stored.get(key) ?? null;
@@ -398,7 +398,7 @@ test("getBroadcasterRedemptionsAccessToken caches valid tokens, refreshes expire
     ...identityEnv,
     TWITCH_CLIENT_ID: "client-id",
     TWITCH_CLIENT_SECRET: "client-secret",
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get(key, type) {
         const val = store.get(key) ?? null;
         if (val === null) return null;
@@ -485,7 +485,7 @@ test("loadTwitchChannelRewards fetches and sanitizes rewards, retries once on 40
     ...identityEnv,
     TWITCH_CLIENT_ID: "client-id",
     TWITCH_CLIENT_SECRET: "client-secret",
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get(key, type) {
         const val = store.get(key) ?? null;
         if (val === null) return null;

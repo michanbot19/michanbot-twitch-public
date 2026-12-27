@@ -1,4 +1,5 @@
 import type { TwitchEnvironment } from "../types.ts";
+import { getBrainService, getReplyQueue, getTokensKv } from "../config/bindings.ts";
 import {
   getTwitchIdentity,
   hasConfiguredIdentityVars,
@@ -115,8 +116,11 @@ async function buildSetupStatus(env: TwitchEnvironment, url: URL, requestFn: typ
 
   let botConnected = false;
   let botScopes: string[] = [];
-  if (typeof env.MICHANBOT_TOKENS?.get === "function") {
-    const stored = await env.MICHANBOT_TOKENS.get("bot_oauth", "json");
+  const tokensKv = getTokensKv(env);
+  const replyQueue = getReplyQueue(env);
+  const brainService = getBrainService(env);
+  if (typeof tokensKv?.get === "function") {
+    const stored = await tokensKv.get("bot_oauth", "json");
     if (stored && typeof stored.access_token === "string" && stored.access_token.trim().length > 0) {
       botConnected = true;
       if (Array.isArray(stored.scope)) {
@@ -156,11 +160,11 @@ async function buildSetupStatus(env: TwitchEnvironment, url: URL, requestFn: typ
       eventSubSecretValidFormat: isValidEventSubSecretFormat(env.TWITCH_EVENTSUB_SECRET)
     },
     bindings: {
-      tokensKv: typeof env.MICHANBOT_TOKENS?.get === "function" && typeof env.MICHANBOT_TOKENS?.put === "function",
+      tokensKv: typeof tokensKv?.get === "function" && typeof tokensKv?.put === "function",
       configKv: typeof env.TWITCH_CONFIG?.get === "function" && typeof env.TWITCH_CONFIG?.put === "function",
       remindersDb: typeof env.TWITCH_REMINDERS_DB?.prepare === "function",
-      queue: typeof env.MICHANBOT_QUEUE?.send === "function",
-      brain: typeof env.MICHANBOT_BRAIN?.generateText === "function"
+      queue: typeof replyQueue?.send === "function",
+      brain: typeof brainService?.generateText === "function"
     },
     identity: identityInfo,
     instructions: {

@@ -59,7 +59,7 @@ function makeOAuthEnv(tokensInitial = {}, configInitial = {}, overrides = {}) {
     TWITCH_REDIRECT_URI: `${ORIGIN}/oauth/callback`,
     ADMIN_TOKEN,
     SETUP_TOKEN,
-    MICHANBOT_TOKENS: createMemoryKv(tokensInitial),
+    TWITCH_TOKENS: createMemoryKv(tokensInitial),
     TWITCH_CONFIG: createMemoryKv({
       instructions: "Friendly test instructions.",
       ...configInitial
@@ -104,7 +104,7 @@ test("finishOAuth validates client_id and records initial valid status for both 
     };
     const badRes = await finishOAuth(new URL(`${ORIGIN}/oauth/callback?code=c1&state=${badState}`), env);
     assert.equal(badRes.status, 403);
-    assert.equal(env.MICHANBOT_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), false);
+    assert.equal(env.TWITCH_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), false);
 
     // 2. Valid bot OAuth stores user_id, validated_at, and valid status.
     const botStart = await startOAuth(env);
@@ -128,7 +128,7 @@ test("finishOAuth validates client_id and records initial valid status for both 
     };
     const botRes = await finishOAuth(new URL(`${ORIGIN}/oauth/callback?code=c2&state=${botState}`), env);
     assert.equal(botRes.status, 200);
-    const botRecord = JSON.parse(env.MICHANBOT_TOKENS.store.get(BOT_OAUTH_TOKEN_KEY));
+    const botRecord = JSON.parse(env.TWITCH_TOKENS.store.get(BOT_OAUTH_TOKEN_KEY));
     assert.equal(botRecord.user_id, identity.botId);
     assert.equal(typeof botRecord.validated_at, "number");
 
@@ -154,7 +154,7 @@ test("finishOAuth validates client_id and records initial valid status for both 
     };
     const bcRes = await finishOAuth(new URL(`${ORIGIN}/oauth/callback?code=c3&state=${bcState}`), env);
     assert.equal(bcRes.status, 200);
-    const bcRecord = JSON.parse(env.MICHANBOT_TOKENS.store.get(BROADCASTER_REDEMPTIONS_TOKEN_KEY));
+    const bcRecord = JSON.parse(env.TWITCH_TOKENS.store.get(BROADCASTER_REDEMPTIONS_TOKEN_KEY));
     assert.equal(bcRecord.user_id, identity.broadcasterId);
     assert.equal(typeof bcRecord.validated_at, "number");
 
@@ -241,7 +241,7 @@ test("runScheduledOAuthValidation validates both tokens hourly even when Core, R
     ["broadcasterRedemptions", "valid"]
   ]);
   // Legacy bot_oauth gets user_id backfilled on validation.
-  assert.equal(JSON.parse(env.MICHANBOT_TOKENS.store.get(BOT_OAUTH_TOKEN_KEY)).user_id, identity.botId);
+  assert.equal(JSON.parse(env.TWITCH_TOKENS.store.get(BOT_OAUTH_TOKEN_KEY)).user_id, identity.botId);
 
   // 30 minutes later: still within 55-minute window -> not due.
   const midRun = await runScheduledOAuthValidation(env, {
@@ -309,7 +309,7 @@ test("periodic validation distinguishes expired (refreshes + validates), revoked
       }
     });
     assert.equal(expRes.outcome, "refreshed");
-    const refreshedBot = JSON.parse(expiredEnv.MICHANBOT_TOKENS.store.get(BOT_OAUTH_TOKEN_KEY));
+    const refreshedBot = JSON.parse(expiredEnv.TWITCH_TOKENS.store.get(BOT_OAUTH_TOKEN_KEY));
     assert.equal(refreshedBot.access_token, "SUPER_SECRET_NEW_BOT_TOKEN");
     assert.equal(refreshedBot.refresh_token, "SUPER_SECRET_NEW_REFRESH");
     assert.equal((await loadOAuthValidationStatus(expiredEnv)).bot.status, "valid");
@@ -339,7 +339,7 @@ test("periodic validation distinguishes expired (refreshes + validates), revoked
     });
     assert.equal(revRes.outcome, "revoked");
     assert.equal(revRes.reason, "authorization_revoked");
-    assert.equal(revokedEnv.MICHANBOT_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), false, "revoked token deleted");
+    assert.equal(revokedEnv.TWITCH_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), false, "revoked token deleted");
     assert.equal((await loadOAuthValidationStatus(revokedEnv)).bot.status, "revoked");
 
     // 3. Temporary network / 5xx error preserves stored credentials and schedules a 10-minute retry.
@@ -357,7 +357,7 @@ test("periodic validation distinguishes expired (refreshes + validates), revoked
       request: async () => new Response("Service Unavailable", { status: 503 })
     });
     assert.equal(tempRun.checked, true);
-    assert.equal(tempEnv.MICHANBOT_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), true, "token preserved on 503");
+    assert.equal(tempEnv.TWITCH_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), true, "token preserved on 503");
     assert.equal((await loadOAuthValidationStatus(tempEnv)).broadcasterRedemptions.status, "unverifiable");
 
     // 5 minutes later: still within 10-minute retry backoff.
@@ -398,7 +398,7 @@ test("periodic validation distinguishes expired (refreshes + validates), revoked
     });
     assert.equal(badClientRes.outcome, "unverifiable");
     assert.equal(badClientRes.reason, "invalid_client_credentials");
-    assert.equal(badClientEnv.MICHANBOT_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), true);
+    assert.equal(badClientEnv.TWITCH_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), true);
 
     // Verify no secrets or raw provider error payloads appeared in logs.
     const allLogs = logged.join("\n");
@@ -435,7 +435,7 @@ test("live token helpers preserve tokens on 5xx errors and revoke/delete on conf
     getBotAccessToken(botEnv503, async () => new Response("error", { status: 503 })),
     /Twitch token refresh failed: 503/
   );
-  assert.equal(botEnv503.MICHANBOT_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), true);
+  assert.equal(botEnv503.TWITCH_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), true);
 
   const botEnvRevoked = makeOAuthEnv({
     [BOT_OAUTH_TOKEN_KEY]: JSON.stringify({
@@ -448,7 +448,7 @@ test("live token helpers preserve tokens on 5xx errors and revoke/delete on conf
     getBotAccessToken(botEnvRevoked, async () => Response.json({ status: 400, message: "Invalid refresh token" }, { status: 400 })),
     /Twitch token refresh failed: 400/
   );
-  assert.equal(botEnvRevoked.MICHANBOT_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), false);
+  assert.equal(botEnvRevoked.TWITCH_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), false);
   assert.equal((await loadOAuthValidationStatus(botEnvRevoked)).bot.status, "revoked");
 
   // 2. loadTwitchChannelRewards treats refresh 503 as temporary "error" (keeps tokenStored: true).
@@ -466,7 +466,7 @@ test("live token helpers preserve tokens on 5xx errors and revoke/delete on conf
   });
   assert.equal(tempRewardRes.status, "error");
   assert.equal(tempRewardRes.tokenStored, true);
-  assert.equal(bcEnv503.MICHANBOT_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), true);
+  assert.equal(bcEnv503.TWITCH_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), true);
 
   // 3. Stale broadcaster_redemptions_oauth belonging to a different broadcaster is rejected AND deleted.
   const mismatchEnv = makeOAuthEnv({
@@ -486,7 +486,7 @@ test("live token helpers preserve tokens on 5xx errors and revoke/delete on conf
     err => err instanceof BroadcasterRedemptionsTokenError && err.reason === "account_mismatch"
   );
   assert.equal(
-    mismatchEnv.MICHANBOT_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY),
+    mismatchEnv.TWITCH_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY),
     false,
     "stale mismatched broadcaster token must be deleted"
   );
@@ -568,7 +568,7 @@ test("changing broadcaster identity in /admin/api/identity and /setup/api/identi
   assert.equal(sameRes.status, 200);
   const sameBody = await sameRes.json();
   assert.equal(sameBody.broadcasterCredentialsCleared, false);
-  assert.equal(env.MICHANBOT_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), true);
+  assert.equal(env.TWITCH_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), true);
 
   // Changing broadcaster to new_streamer (300000003) removes obsolete broadcaster token & grants.
   const changedRes = await handleAdminRequest(
@@ -589,12 +589,12 @@ test("changing broadcaster identity in /admin/api/identity and /setup/api/identi
   assert.equal(changedRes.status, 200);
   const changedBody = await changedRes.json();
   assert.equal(changedBody.broadcasterCredentialsCleared, true);
-  assert.equal(env.MICHANBOT_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), false);
+  assert.equal(env.TWITCH_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), false);
   assert.equal(env.TWITCH_CONFIG.store.has(TWITCH_BROADCASTER_GRANTS_KEY), false);
-  assert.equal(env.MICHANBOT_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), true, "bot_oauth remains untouched");
+  assert.equal(env.TWITCH_TOKENS.store.has(BOT_OAUTH_TOKEN_KEY), true, "bot_oauth remains untouched");
 
   // Same cleanup applies during /setup/api/identity.
-  await env.MICHANBOT_TOKENS.put(BROADCASTER_REDEMPTIONS_TOKEN_KEY, JSON.stringify({
+  await env.TWITCH_TOKENS.put(BROADCASTER_REDEMPTIONS_TOKEN_KEY, JSON.stringify({
     access_token: "stale-setup-token",
     scope: [BROADCASTER_REDEMPTIONS_SCOPE],
     user_id: "300000003"
@@ -617,7 +617,7 @@ test("changing broadcaster identity in /admin/api/identity and /setup/api/identi
   );
   assert.equal(setupRes.status, 200);
   assert.equal((await setupRes.json()).broadcasterCredentialsCleared, true);
-  assert.equal(env.MICHANBOT_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), false);
+  assert.equal(env.TWITCH_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), false);
 });
 
 test("/admin surfaces revoked OAuth reauthorization status and retains broadcaster token when Point Redemption is temporarily disabled", async () => {
@@ -704,7 +704,7 @@ test("/admin surfaces revoked OAuth reauthorization status and retains broadcast
   );
   assert.equal(toggleOff.status, 200);
   assert.equal(
-    toggleEnv.MICHANBOT_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY),
+    toggleEnv.TWITCH_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY),
     true,
     "disabling Point Redemption must not delete broadcaster_redemptions_oauth"
   );
@@ -717,7 +717,7 @@ test("/admin surfaces revoked OAuth reauthorization status and retains broadcast
     }),
     false
   );
-  assert.equal(toggleEnv.MICHANBOT_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), true);
+  assert.equal(toggleEnv.TWITCH_TOKENS.store.has(BROADCASTER_REDEMPTIONS_TOKEN_KEY), true);
 });
 
 function createDeferred() {
@@ -766,8 +766,8 @@ test("concurrent scheduled validation and on-demand refresh never delete newer v
       user_id: identity.botId
     })
   });
-  const botEnvScheduled = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: botKv1 });
-  const botEnvDelivery = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: botKv1 });
+  const botEnvScheduled = makeOAuthEnv({}, {}, { TWITCH_TOKENS: botKv1 });
+  const botEnvDelivery = makeOAuthEnv({}, {}, { TWITCH_TOKENS: botKv1 });
 
   let botRefreshConsumed = false;
   const deliveryAtTokenFetch = createDeferred();
@@ -849,8 +849,8 @@ test("concurrent scheduled validation and on-demand refresh never delete newer v
       user_id: identity.botId
     })
   });
-  const envA = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: botKv2 });
-  const envB = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: botKv2 });
+  const envA = makeOAuthEnv({}, {}, { TWITCH_TOKENS: botKv2 });
+  const envB = makeOAuthEnv({}, {}, { TWITCH_TOKENS: botKv2 });
 
   const schedAtToken = createDeferred();
   const allowSchedFail = createDeferred();
@@ -912,8 +912,8 @@ test("concurrent scheduled validation and on-demand refresh never delete newer v
       user_id: identity.broadcasterId
     })
   });
-  const bcEnvSched = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: bcKv });
-  const bcEnvAdmin = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: bcKv });
+  const bcEnvSched = makeOAuthEnv({}, {}, { TWITCH_TOKENS: bcKv });
+  const bcEnvAdmin = makeOAuthEnv({}, {}, { TWITCH_TOKENS: bcKv });
 
   const adminAtToken = createDeferred();
   const allowAdminFail = createDeferred();
@@ -973,7 +973,7 @@ test("concurrent scheduled validation and on-demand refresh never delete newer v
       user_id: identity.broadcasterId
     })
   });
-  const rewardsEnv = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: rewardsKv });
+  const rewardsEnv = makeOAuthEnv({}, {}, { TWITCH_TOKENS: rewardsKv });
   let helixAttempts = 0;
   const rewardResult = await loadTwitchChannelRewards(rewardsEnv, {
     request: async (url, init) => {
@@ -1019,7 +1019,7 @@ test("reauthorization during an in-progress validation never deletes or overwrit
         validated_at: baseTime - 3600_000
       })
     });
-    const env1 = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: kvRevokeRace });
+    const env1 = makeOAuthEnv({}, {}, { TWITCH_TOKENS: kvRevokeRace });
     const validationAtRefresh = createDeferred();
     const allowOldFail = createDeferred();
 
@@ -1083,7 +1083,7 @@ test("reauthorization during an in-progress validation never deletes or overwrit
         validated_at: baseTime - 3600_000
       })
     });
-    const env2 = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: kvWriteRace });
+    const env2 = makeOAuthEnv({}, {}, { TWITCH_TOKENS: kvWriteRace });
     const bcValAtRefresh = createDeferred();
     const allowBcValComplete = createDeferred();
 
@@ -1158,7 +1158,7 @@ test("reauthorization during an in-progress validation never deletes or overwrit
         validated_at: baseTime - 3600_000
       })
     });
-    const env3 = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: kv503Race });
+    const env3 = makeOAuthEnv({}, {}, { TWITCH_TOKENS: kv503Race });
     const atValidate503 = createDeferred();
     const allow503 = createDeferred();
 
@@ -1263,7 +1263,7 @@ test("cross-PoP stale KV edge cache does not delete newer credentials when oauth
     }
   };
 
-  const env = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: staleEdgeKv });
+  const env = makeOAuthEnv({}, {}, { TWITCH_TOKENS: staleEdgeKv });
 
   await assert.rejects(
     getBotAccessToken(env, async () => Response.json({ status: 400, message: "Invalid refresh token" }, { status: 400 })),
@@ -1301,7 +1301,7 @@ test("genuine revocation, temporary upstream failures, and independent bot vs br
       user_id: identity.broadcasterId
     })
   });
-  const env1 = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: kv1 });
+  const env1 = makeOAuthEnv({}, {}, { TWITCH_TOKENS: kv1 });
 
   await assert.rejects(
     getBroadcasterRedemptionsAccessToken(env1, {
@@ -1333,7 +1333,7 @@ test("genuine revocation, temporary upstream failures, and independent bot vs br
       user_id: identity.broadcasterId
     })
   });
-  const env2 = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: kv2 });
+  const env2 = makeOAuthEnv({}, {}, { TWITCH_TOKENS: kv2 });
   const mixedRun = await runScheduledOAuthValidation(env2, {
     now,
     force: true,
@@ -1377,7 +1377,7 @@ test("genuine revocation, temporary upstream failures, and independent bot vs br
       user_id: identity.broadcasterId
     })
   });
-  const env3 = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: kv3 });
+  const env3 = makeOAuthEnv({}, {}, { TWITCH_TOKENS: kv3 });
 
   await assert.rejects(
     getBotAccessToken(env3, async () => { throw new Error("ECONNRESET"); }),
@@ -1404,7 +1404,7 @@ test("genuine revocation, temporary upstream failures, and independent bot vs br
       user_id: identity.broadcasterId
     })
   });
-  const env4 = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: kv4 });
+  const env4 = makeOAuthEnv({}, {}, { TWITCH_TOKENS: kv4 });
   const forbiddenRace = await loadTwitchChannelRewards(env4, {
     request: async () => {
       // Simulate broadcaster reauthorizing with valid scope while the older Helix request returns 403.
@@ -1454,7 +1454,7 @@ test("scheduled bot validation does not clobber concurrent broadcaster reauthori
         }
       })
     });
-    const env = makeOAuthEnv({}, {}, { MICHANBOT_TOKENS: kv });
+    const env = makeOAuthEnv({}, {}, { TWITCH_TOKENS: kv });
     const botAtValidate = createDeferred();
     const allowBotFinish = createDeferred();
 

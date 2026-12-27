@@ -72,7 +72,7 @@ function createAdminEnv(overrides = {}) {
     TWITCH_CLIENT_SECRET: "test-client-secret",
     TWITCH_EVENTSUB_SECRET: "eventsub-signing-secret-123456",
     TWITCH_CONFIG: createMockKv({ instructions: "Be friendly." }),
-    MICHANBOT_TOKENS: createMockKv({
+    TWITCH_TOKENS: createMockKv({
       bot_oauth: JSON.stringify({
         access_token: "bot-oauth-token",
         expires_at: Date.now() + 600_000,

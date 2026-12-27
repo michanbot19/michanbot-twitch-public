@@ -11,11 +11,13 @@ stream break reminders.
    `channel.chat.message` (including eligible ordinary chat messages, not only
    `@mentions`), Channel Points custom reward redemptions, and optional
    `channel.follow` (v2) payloads (message text, reward title/prompt,
-   chatter/follower username/ID, and channel ID) are validated and enqueued to
-   `MICHANBOT_QUEUE` for `michanbot-brain`. `michanbot-twitch` itself does not
-   persist chat message text, but your `michanbot-brain` Worker stores
-   forwarded eligible chat messages in short-term D1 memory when
-   `MODULE_MEMORY="d1"` is enabled.
+   chatter/follower username/ID, and channel ID) are validated, enqueued to
+   `REPLY_QUEUE`, and consumed by
+   `michanbot-twitch` to call your `michanbot-brain` Worker over one-way
+   Service Binding RPC (`BRAIN_SERVICE`).
+   `michanbot-twitch` itself does not persist chat message text, but your
+   `michanbot-brain` Worker stores forwarded eligible chat messages in
+   short-term D1 memory when `MODULE_MEMORY="d1"` is enabled.
 2. **D1 deduplication, setup, and reminder storage (`TWITCH_REMINDERS_DB`)** — Stores:
    - `twitch_message_dedup`: short-lived EventSub message deduplication markers
      (1-hour logical retention for mention, redemption, follower enqueue, and
@@ -32,7 +34,7 @@ stream break reminders.
      daily even when the stream is offline.
    - `twitch_setup_state`: one-time `/setup` completion latch so the setup
      wizard locks itself to `404` once completed.
-3. **OAuth state, tokens, and validation status (`MICHANBOT_TOKENS` KV)** — Stores
+3. **OAuth state, tokens, and validation status (`TWITCH_TOKENS` KV)** — Stores
    short-lived OAuth CSRF state keys (`oauth_state:*`), the bot account's
    Twitch OAuth token (`bot_oauth`), non-secret periodic validation status
    metadata (`oauth_validation_status`: status, allowlisted reason code,
@@ -74,8 +76,9 @@ stream break reminders.
 ## Third-party processing
 
 - Chat messages, Channel Points prompts, and optional follower greeting events
-  forwarded through `MICHANBOT_QUEUE` are processed by your configured
-  `michanbot-brain` Worker (see its `PRIVACY.md` and
+  queued in `REPLY_QUEUE` are sent to your configured
+  `michanbot-brain` Worker via `BRAIN_SERVICE` (see
+  its `PRIVACY.md` and
   [Google's Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms)
   for short-term D1 memory, language state, and Google Gemini API terms—including
   the 18+ operator requirement, the prohibition against using the API in channels
@@ -107,7 +110,7 @@ privacy policy.
   retaining stored tokens should revoke the Twitch OAuth application grant in
   Twitch Settings (**Connections → Other Connections → Disconnect**) **and**
   delete `bot_oauth` and/or `broadcaster_redemptions_oauth` from
-  `MICHANBOT_TOKENS` KV to clear local copies immediately (deleting KV keys
+  `TWITCH_TOKENS` KV to clear local copies immediately (deleting KV keys
   alone only removes local storage and does not revoke a token on Twitch; for
   suspected compromise, see [SECURITY.md](SECURITY.md)). Revoked tokens are
   also removed from KV automatically on the next hourly validation cycle, and

@@ -4,10 +4,11 @@
 
 ## 1. Provision your Cloudflare resources
 
-Create the shared Queue **once** during `michanbot-brain` setup and reuse its exact name here — do **not** create a second Queue:
+Create Twitch's own Queue, two KV namespaces, and D1 database in the same Cloudflare account as your deployed `michanbot-brain` Worker:
 
 ```sh
-npx wrangler kv namespace create MICHANBOT_TOKENS
+npx wrangler queues create my-bot-replies
+npx wrangler kv namespace create TWITCH_TOKENS
 npx wrangler kv namespace create TWITCH_CONFIG
 npx wrangler d1 create my-bot-twitch-reminders
 ```
@@ -21,20 +22,18 @@ npm run setup:fork
 
 Edit `wrangler.fork.jsonc` (JSONC comments are supported) with:
 - Your Worker `name` (e.g. `"my-bot-twitch"`)
-- `services[0].service`: your deployed `michanbot-brain` Worker name (omit `"environment"` unless targeting a named Wrangler environment)
-- `queues.producers[0].queue`: the shared Queue name created during Brain setup (e.g. `"my-bot-replies"`)
-- `kv_namespaces`: your 32-char IDs for `MICHANBOT_TOKENS` and `TWITCH_CONFIG`
+- `services[0].service` (`BRAIN_SERVICE`): your deployed `michanbot-brain` Worker name (omit `"environment"` unless targeting a named Wrangler environment)
+- `queues.producers[0].queue` (`REPLY_QUEUE`) **and** `queues.consumers[0].queue`: the exact Queue name created above (e.g. `"my-bot-replies"`)
+- `kv_namespaces`: your 32-char IDs for `TWITCH_TOKENS` and `TWITCH_CONFIG`
 - `d1_databases[0].database_id`: your D1 UUID for `TWITCH_REMINDERS_DB`
 - `vars`:
-  - Leave the five commented optional `TWITCH_BROADCASTER_*`, `TWITCH_BOT_*`, and `TWITCH_REDIRECT_URI` lines omitted to configure accounts and auto-detect the callback URL in `/setup` (recommended), **or uncomment and fill** all four identity vars (plus optional `TWITCH_REDIRECT_URI`) for Wrangler-managed identity. Either way, keep `michanbot-brain`'s `vars.BOT_LOGIN` aligned with your Twitch Bot Account's lowercase login.
+  - Leave the five commented optional `TWITCH_BROADCASTER_*`, `TWITCH_BOT_*`, and `TWITCH_REDIRECT_URI` lines omitted to configure accounts and auto-detect the callback URL in `/setup` (recommended), **or uncomment and fill** all four identity vars (plus optional `TWITCH_REDIRECT_URI`) for Wrangler-managed identity.
   - Keep `MODULE_DELIVERY: "twitch-api"`, `MODULE_REMINDERS: "native"` (allows Break Reminder in `/admin`, ON by default; or `"disabled"` as a hard kill switch), and `REMINDER_LANGUAGE: "English"` (fallback default language — `"English"`, `"Thai"`, or `"Japanese"`, customizable anytime in `/admin → Break Reminder`).
   - Keep `observability.redact_query_string: true` and both cron triggers (`"* * * * *"`, `"0 0 * * *"` UTC).
 
-## 3. Bootstrap Brain, deploy Twitch, then complete Brain's binding
+## 3. Validate, deploy Twitch, and upload secrets
 
-Because `michanbot-brain` and `michanbot-twitch` have reciprocal Cloudflare Service Bindings:
-1. First run `npm run deploy:bootstrap` in `michanbot-brain` so your Brain Worker exists in Cloudflare without requiring `MICHANBOT_TWITCH` yet.
-2. Validate and deploy `michanbot-twitch`:
+Make sure your standalone `michanbot-brain` Worker is already deployed in the same Cloudflare account (no bootstrap or reciprocal Brain binding is needed), then validate and deploy `michanbot-twitch`:
 
 ```sh
 npm run check:fork
@@ -44,8 +43,7 @@ npm run dry-run:fork
 npm run deploy:fork
 ```
 
-3. Return to `michanbot-brain` and run `npm run deploy` so Brain activates its `MICHANBOT_TWITCH` service binding and Queue consumer.
-4. Upload Twitch secrets to your deployed Worker:
+Upload Twitch secrets to your deployed Worker:
 
 ```sh
 npx wrangler secret put TWITCH_CLIENT_ID --config wrangler.fork.jsonc

@@ -11,12 +11,12 @@ The core feature of MiChanBot Twitch: listens to your Twitch channel chat via Ev
    - **Native Twitch Reply:** Replying directly to a message via Twitch's Reply button (which includes `@<bot_login>` in the message text). Brain receives the replied-to message text (`parent_message_body`, up to 1,000 characters) along with parent and thread-starter author metadata (`parent_user_login` and optional `thread_user_login` / `thread_user_id`) as primary conversational context so multi-participant reply threads keep participants distinct.
    - **Shared Chat:** Messages from partner channels in a Twitch Shared Chat session are tagged with their source channel login so the bot does not confuse guest chatters with your broadcaster.
 2. **Ignored messages:**
-   - Ordinary chat without `@<bot_login>` is forwarded to Brain **only** to update short-term chat memory (no reply generated).
+   - Ordinary chat without `@<bot_login>` is forwarded via Twitch's Queue consumer (`REPLY_QUEUE`) to Brain **only** to update short-term chat memory (no reply generated and no live stream lookup).
    - Messages starting with `!` (for example `!so @bot` or `!lurk @bot`) are never replied to so MiChanBot does not clash with other chat bots.
    - Messages sent by the bot account itself are ignored.
-3. **Stream status awareness:** Before generating a reply, `michanbot-twitch` checks Twitch Helix (`GET /helix/streams`) to tell Brain whether the stream is **live**, **offline**, or **unknown** (gracefully degrading to `unknown` if Twitch is temporarily unreachable).
+3. **One-way Twitch → Brain orchestration & stream status awareness:** `michanbot-twitch` owns both the producer and consumer of its Cloudflare Queue (`REPLY_QUEUE`). Before calling Brain's `processTwitchMessage()` RPC over `BRAIN_SERVICE` for an eligible mention, redemption, or follow, `michanbot-twitch` checks Twitch Helix (`GET /helix/streams`) to pass trusted platform instructions with **live**, **offline**, or **unknown** stream status (gracefully degrading to `unknown` if Twitch is temporarily unreachable) along with its configured `botLogin`. Every Queue delivery attempt (including retries) passes through Brain's rate-limit checks so pre-Brain failures cannot bypass rate limits; when cold-start language adaptation requests a viewer broadcast-language hint, Twitch looks up public `broadcaster_language` locally and resumes the same attempt without double-charging rate limits—no reverse Brain → Twitch service binding is needed.
 4. **Delivery & deduplication:**
-   - Replies are posted via Twitch Helix (`POST /helix/chat/messages`) prefixed with `@<viewer_username> `.
+   - Replies returned by Brain are posted directly by `michanbot-twitch` via Twitch Helix (`POST /helix/chat/messages`) prefixed with `@<viewer_username> `, followed by a best-effort `finalizeTwitchDelivery()` call to commit or release viewer language-adaptation state.
    - Enqueue deduplication (1 hour) and delivery deduplication (7 days) in D1 (`TWITCH_REMINDERS_DB`) prevent duplicate replies on Twitch webhook retries or Queue retries.
 
 ## Configuration & defaults
@@ -31,7 +31,6 @@ The core feature of MiChanBot Twitch: listens to your Twitch channel chat via Ev
 ## Limitations & edge cases
 
 - **Requires two separate Twitch accounts:** Streamer and Bot cannot be the same account (bot self-messages are dropped during normalization).
-- **`BOT_LOGIN` must match across both Workers:** `michanbot-brain`'s `vars.BOT_LOGIN` must match the Twitch Bot Account configured in `michanbot-twitch` (whether set via `/setup`, `/admin`, or `TWITCH_BOT_LOGIN`). Changing the Bot Account in `/admin` does not update Brain's `wrangler.jsonc` automatically—if they differ, Brain silently treats mentions as ordinary chat.
 - **Replies are `@username` chat messages, not threaded Twitch replies:** Outbound messages prefix `@username ` rather than setting Twitch's `reply_parent_message_id`.
 - **Removing `@botname` from a native Twitch Reply prevents triggering:** Triggering still requires `@<bot_login>` to appear in the message text.
 - **Chat restrictions can drop bot replies:** If the bot is not modded (`/mod <bot_name>`), Twitch may drop messages due to AutoMod, blocked terms, slow mode, follower-only, or subscriber-only chat.

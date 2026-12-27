@@ -48,7 +48,7 @@ function createAdminEnv(overrides = {}) {
     TWITCH_EVENTSUB_SECRET: "eventsub-signing-secret-never-leak",
     TWITCH_REDIRECT_URI: `${ORIGIN}/oauth/callback`,
     TWITCH_CONFIG: createMockKv(),
-    MICHANBOT_TOKENS: createMockKv({
+    TWITCH_TOKENS: createMockKv({
       bot_oauth: JSON.stringify({
         access_token: "bot-oauth-token-never-leak",
         refresh_token: "bot-refresh-token-never-leak",
@@ -64,8 +64,8 @@ function createAdminEnv(overrides = {}) {
         };
       }
     },
-    MICHANBOT_QUEUE: { async send() {} },
-    MICHANBOT_BRAIN: { async generateText() { return { text: "ok", model: "test" }; } },
+    REPLY_QUEUE: { async send() {} },
+    BRAIN_SERVICE: { async generateText() { return { text: "ok", model: "test" }; } },
     ...overrides
   };
 }
@@ -445,7 +445,7 @@ test("/admin returns Twitch avatars for connected accounts, defaults Core/Mentio
 
 test("Core master switch defaults ON even before accounts are connected, reports setupComplete false, and hides avatars until logged in", async () => {
   const env = createAdminEnv({
-    MICHANBOT_TOKENS: createMockKv()
+    TWITCH_TOKENS: createMockKv()
   });
   const cookie = extractCookiePair(await unlockAdmin(env));
   const mockFetch = createMockTwitchFetch({ subs: [] });
@@ -504,7 +504,7 @@ test("per-feature broadcaster OAuth requests only that feature's scope and safel
     new URL(`${ORIGIN}/oauth/broadcaster/start?feature=redemptions&return_to=https://evil.example`)
   );
   const openState = new URL(openRedirect.headers.get("Location")).searchParams.get("state");
-  assert.equal(JSON.parse(env.MICHANBOT_TOKENS.store.get(`oauth_state:${openState}`)).returnTo, undefined);
+  assert.equal(JSON.parse(env.TWITCH_TOKENS.store.get(`oauth_state:${openState}`)).returnTo, undefined);
 
   // Completing redemptions broadcaster OAuth records scope grant, stores read-only redemptions token, and redirects back to /admin.
   const originalFetch = globalThis.fetch;
@@ -538,8 +538,8 @@ test("per-feature broadcaster OAuth requests only that feature's scope and safel
     );
     const grants = JSON.parse(env.TWITCH_CONFIG.store.get(TWITCH_BROADCASTER_GRANTS_KEY));
     assert.ok(grants["channel:read:redemptions"] > 0);
-    assert.equal(env.MICHANBOT_TOKENS.store.get(`oauth_state:${redState}`), undefined);
-    const storedRedToken = JSON.parse(env.MICHANBOT_TOKENS.store.get(BROADCASTER_REDEMPTIONS_TOKEN_KEY));
+    assert.equal(env.TWITCH_TOKENS.store.get(`oauth_state:${redState}`), undefined);
+    const storedRedToken = JSON.parse(env.TWITCH_TOKENS.store.get(BROADCASTER_REDEMPTIONS_TOKEN_KEY));
     assert.equal(storedRedToken.access_token, "broadcaster-redemptions-token");
     assert.equal(storedRedToken.refresh_token, "broadcaster-refresh-token");
     assert.equal(storedRedToken.user_id, identity.broadcasterId);
@@ -762,7 +762,7 @@ test("bot OAuth includes user:read:emotes by default, adds Follower Greeting sco
     followUrl.searchParams.get("scope").split(" ").sort(),
     ["moderator:read:followers", "user:bot", "user:read:chat", "user:read:emotes", "user:write:chat"]
   );
-  const state = JSON.parse(env.MICHANBOT_TOKENS.store.get(`oauth_state:${followUrl.searchParams.get("state")}`));
+  const state = JSON.parse(env.TWITCH_TOKENS.store.get(`oauth_state:${followUrl.searchParams.get("state")}`));
   assert.equal(state.flow, "bot");
   assert.equal(state.returnTo, "/admin?oauth=ok&feature=follows#follows");
 
@@ -784,7 +784,7 @@ test("bot OAuth includes user:read:emotes by default, adds Follower Greeting sco
   assert.equal(plain.searchParams.get("scope"), "user:read:chat user:write:chat user:bot user:read:emotes");
 
   // Once the bot holds moderator:read:followers, a Core re-authorization keeps it.
-  env.MICHANBOT_TOKENS.store.set("bot_oauth", JSON.stringify({
+  env.TWITCH_TOKENS.store.set("bot_oauth", JSON.stringify({
     access_token: "bot-oauth-token-never-leak",
     scope: ["user:read:chat", "user:write:chat", "user:bot", "moderator:read:followers", "something:else"]
   }));
@@ -1261,7 +1261,7 @@ test("POST /admin/api/reminders/sample sends an immediate sample reminder withou
       TWITCH_CONFIG: createMockKv({
         instructions: "Be warm and friendly in Twitch chat."
       }),
-      MICHANBOT_TOKENS: createMockKv({
+      TWITCH_TOKENS: createMockKv({
         bot_oauth: JSON.stringify({
           access_token: "bot-oauth-token-never-leak",
           refresh_token: "bot-refresh-token-never-leak",
@@ -1274,7 +1274,7 @@ test("POST /admin/api/reminders/sample sends an immediate sample reminder withou
           throw new Error("sample reminder must not query or claim D1 slots");
         }
       },
-      MICHANBOT_BRAIN: {
+      BRAIN_SERVICE: {
         async generateText(input) {
           brainCalls.push(input);
           return {
@@ -1351,7 +1351,7 @@ test("/admin Point Redemption reads channel custom rewards from Twitch, groups t
 
   // 2. With broadcaster_redemptions_oauth stored, config fetches GET /helix/channel_points/custom_rewards.
   const withTokenEnv = createAdminEnv({
-    MICHANBOT_TOKENS: createMockKv({
+    TWITCH_TOKENS: createMockKv({
       bot_oauth: JSON.stringify({
         access_token: "bot-token-1",
         refresh_token: "bot-refresh-1",

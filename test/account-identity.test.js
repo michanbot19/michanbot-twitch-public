@@ -119,7 +119,7 @@ test("OAuth start rejects missing account configuration before writing state", a
   await assert.rejects(startOAuth({
     TWITCH_CLIENT_ID: "client",
     TWITCH_REDIRECT_URI: "https://example.test/oauth/callback",
-    MICHANBOT_TOKENS: store
+    TWITCH_TOKENS: store
   }), /TWITCH_BROADCASTER_ID is missing or invalid/);
   assert.equal(writes, 0);
 });
@@ -156,7 +156,7 @@ test("EventSub mention diagnostics recognize the configured bot login", async ()
         };
       }
     },
-    MICHANBOT_QUEUE: { async send() {} }
+    REPLY_QUEUE: { async send() {} }
   };
   try {
     await enqueueTwitchMessage(env, base);

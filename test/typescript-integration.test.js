@@ -21,7 +21,7 @@ test("OAuth refresh keeps existing KV record format and request parameters", asy
     const env = {
       TWITCH_CLIENT_ID: "client",
       TWITCH_CLIENT_SECRET: "secret",
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get() {
           return { access_token: "expired", refresh_token: "old-refresh", expires_at: 1 };
         },
@@ -47,7 +47,7 @@ test("OAuth refresh keeps existing KV record format and request parameters", asy
 test("OAuth callback rejects invalid state without exchanging credentials", async () => {
   const result = await finishOAuth(
     new URL("https://example.test/oauth/callback?code=any&state=unknown"),
-    { MICHANBOT_TOKENS: { async get() { return null; } } }
+    { TWITCH_TOKENS: { async get() { return null; } } }
   );
   assert.equal(result.status, 400);
   assert.match(await result.text(), /Invalid or expired OAuth state/);
@@ -63,14 +63,14 @@ function reminderEnvironment({ claimed }) {
     TWITCH_CONFIG: configKv("Twitch chat only. Respond naturally in verified stream conversations.", null, {
       features: JSON.stringify({ reminders: { enabled: true } })
     }),
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get(key, type) {
         assert.equal(key, "bot_oauth");
         assert.equal(type, "json");
         return { access_token: "cached", expires_at: Date.now() + 3600000 };
       }
     },
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText(input) {
         calls.push({ brain: input });
         return { text: "มาพักสายตาและจิบน้ำกันหน่อยนะคะ", model: "test-model" };

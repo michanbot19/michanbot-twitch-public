@@ -16,12 +16,12 @@ function harness({ restart = false, rejectSend = false } = {}) {
     TWITCH_CONFIG: configKv("Twitch-only reminder policy", null, {
       features: JSON.stringify({ reminders: { enabled: true } })
     }),
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get() {
         return { access_token: "cached", expires_at: Date.now() + 3600000 };
       }
     },
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() {
         operations.push({ kind: "brain" });
         return { text: "ทุกคนมาพักสายตาและจิบน้ำกันหน่อยนะคะ", model: "test" };

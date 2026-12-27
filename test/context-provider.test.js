@@ -87,7 +87,7 @@ test("enqueueTwitchMessage attaches v1 supplementary_context entry alongside leg
         };
       }
     },
-    MICHANBOT_QUEUE: { async send(job) { jobs.push(job); } }
+    REPLY_QUEUE: { async send(job) { jobs.push(job); } }
   };
 
   const msg = twitchEventToMessage({
@@ -133,10 +133,10 @@ test("Twitch break reminders pass v1 platform_instructions contextEntry alongsid
       TWITCH_CONFIG: configKv("Twitch reminder policy", null, {
         features: JSON.stringify({ reminders: { enabled: true } })
       }),
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get() { return { access_token: "cached", expires_at: Date.now() + 3600000 }; }
       },
-      MICHANBOT_BRAIN: {
+      BRAIN_SERVICE: {
         async generateText(input) {
           capturedInputs.push(input);
           return { text: "ทุกคนมาพักสายตาและจิบน้ำกันหน่อยนะคะ", model: "test" };

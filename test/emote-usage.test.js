@@ -333,7 +333,7 @@ test("policy resolution caches the v2 Twitch catalog in KV and memory, supports 
     ...identityEnv,
     TWITCH_CLIENT_ID: "client-id",
     TWITCH_CONFIG: memoryKv({ emotes: JSON.stringify(glossary) }),
-    MICHANBOT_TOKENS: memoryKv({
+    TWITCH_TOKENS: memoryKv({
       bot_oauth: JSON.stringify({
         access_token: "bot-token",
         expires_at: now + 3600000,
@@ -418,7 +418,7 @@ function deliveryEnv(configKv, scopes = ["user:read:chat", "user:write:chat", "u
     ...identityEnv,
     TWITCH_CLIENT_ID: "client-id",
     TWITCH_CONFIG: configKv,
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get(key) {
         return key === "bot_oauth"
           ? { access_token: "cached-token", expires_at: Date.now() + 3600000, scope: scopes }
@@ -519,7 +519,7 @@ test("/admin reports user:read:emotes scope status, follow-locked emotes, verifi
     TWITCH_CLIENT_SECRET: "client-secret-never-leak",
     TWITCH_EVENTSUB_SECRET: "eventsub-signing-secret-never-leak",
     TWITCH_CONFIG: kv,
-    MICHANBOT_TOKENS: tokensKv
+    TWITCH_TOKENS: tokensKv
   };
   let following = false;
   const makeRequestFn = () => async (url, init = {}) => {

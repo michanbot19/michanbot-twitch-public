@@ -1,4 +1,5 @@
 import type { TwitchEnvironment } from "../types.ts";
+import { getTokensKv } from "../config/bindings.ts";
 import {
   getTwitchIdentity,
   hasConfiguredIdentityVars,
@@ -232,8 +233,9 @@ async function buildAdminConfigSnapshot(
 
   let botConnected = false;
   let botScopes: string[] = [];
-  if (typeof env.MICHANBOT_TOKENS?.get === "function") {
-    const stored = await env.MICHANBOT_TOKENS.get("bot_oauth", "json");
+  const tokensKv = getTokensKv(env);
+  if (typeof tokensKv?.get === "function") {
+    const stored = await tokensKv.get("bot_oauth", "json");
     if (stored && typeof stored.access_token === "string" && stored.access_token.trim().length > 0) {
       botConnected = true;
       if (Array.isArray(stored.scope)) {

@@ -1,17 +1,23 @@
-
+import type { TwitchQueueBatch } from "./types.ts";
 import ExistingTwitchWorker from "./worker-core.ts";
 import { resolveEffectiveEnv } from "./config/identity.ts";
 import { runScheduledOAuthValidation } from "./oauth/validation.ts";
+import { handleTwitchQueue } from "./queue/consumer.ts";
 import { REMINDER_CHECK_CRON, dispatchReminderCron } from "./reminders/schedule.ts";
 
 // Twitch chat, EventSub, OAuth and RPC are inherited
 // from the existing Worker in worker-core.ts.
 //
-// Automatic break reminders and periodic hourly OAuth token validation
-// reuse the existing scheduled Worker invocations.
+// This entrypoint also owns the Cloudflare Queue consumer for one-way
+// Twitch → Brain chat orchestration, plus scheduled break reminders and
+// periodic hourly OAuth token validation.
 
 export default class MiChanBotTwitch
   extends ExistingTwitchWorker {
+
+  async queue(batch: TwitchQueueBatch): Promise<void> {
+    await handleTwitchQueue(batch, this.env);
+  }
 
   async scheduled(controller: { cron: string; scheduledTime?: number }): Promise<void> {
     const effectiveEnv = await resolveEffectiveEnv(this.env);

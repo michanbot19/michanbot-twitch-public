@@ -79,7 +79,7 @@ test("enqueueTwitchMessage strips matched custom glossary emotes from languageTe
         };
       }
     },
-    MICHANBOT_QUEUE: {
+    REPLY_QUEUE: {
       async send(job) { queued.push(job); }
     }
   };

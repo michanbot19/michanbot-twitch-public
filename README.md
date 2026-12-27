@@ -22,10 +22,9 @@ flowchart LR
     Twitch["Twitch<br/>Chat & Channel Events"]
 
     subgraph Cloudflare["Your Cloudflare Account (Free Plan)"]
-        Adapter["michanbot-twitch (this repo)<br/>Twitch Adapter<br/>/setup & /admin UI"]
+        Adapter["michanbot-twitch (this repo)<br/>Twitch Adapter & Queue<br/>/setup & /admin UI"]
         Brain["michanbot-brain<br/>Private AI Engine<br/>Persona & 24h Memory"]
-        Adapter -->|"Events & context"| Brain
-        Brain -->|"Reply"| Adapter
+        Adapter <-->|"One-way RPC<br/>(events, context & reply)"| Brain
     end
 
     Gemini["Google Gemini<br/>Primary & Backup<br/>AI Models"]
@@ -37,7 +36,7 @@ flowchart LR
     style Adapter stroke-width:3px
 ```
 
-Both Workers live in the same Cloudflare account: **`michanbot-twitch`** connects to Twitch and hosts your `/setup` and `/admin` pages, while **[michanbot-brain-public](https://github.com/michanbot19/michanbot-brain-public)** stays private inside Cloudflare to manage your bot's personality, short-term chat memory, and Gemini requests.
+Both Workers live in the same Cloudflare account: **`michanbot-twitch`** connects to Twitch, owns its Cloudflare Queue (both producer and consumer), and hosts your `/setup` and `/admin` pages, while **[michanbot-brain-public](https://github.com/michanbot19/michanbot-brain-public)** stays standalone and private inside Cloudflare to manage your bot's personality, short-term chat memory, and Gemini requests—receiving one-way RPC calls from `michanbot-twitch` with no reverse binding required.
 
 ## Why it's built this way
 

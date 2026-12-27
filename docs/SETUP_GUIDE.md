@@ -10,7 +10,7 @@
 
 ## Quick Navigation
 
-- **Option A — CLI Deploy + `/setup` Wizard (Recommended):** Complete the shared Twitch account & Developer Console prerequisites ([Accounts Overview](#accounts-overview--which-account-performs-each-step), [Part 2.1](#21-prepare-the-bot-account), [Part 2.2](#22-enable-2fa--register-the-twitch-developer-application), [Part 2.4](#24-generate-an-eventsub-signing-secret)) and Cloudflare provisioning ([Part 3.1](#31-clone--create-twitch-cloudflare-resources-reuse-brains-queue), [Part 3.3](#33-generate-and-fill-wranglerjsonc)), then follow **[Option A](#option-a-cli-deploy--built-in-self-destructing-setup-wizard-setup--easiest-cli-flow)**. *(Skips manual numeric ID lookup in [2.3](#23-look-up-exact-numeric-user-ids-using-official-twitch-helix-api), manual KV instructions in [3.4](#34-upload-required-twitch_config-kv-instructions), manual OAuth routes in [Part 4](#part-4-built-in-oauth-authorization-zero-temporary-hack-apis), and manual EventSub `curl` calls in [Part 5](#part-5-register-twitch-eventsub-webhook-subscriptions).)*
+- **Option A — CLI Deploy + `/setup` Wizard (Recommended):** Complete the shared Twitch account & Developer Console prerequisites ([Accounts Overview](#accounts-overview--which-account-performs-each-step), [Part 2.1](#21-prepare-the-bot-account), [Part 2.2](#22-enable-2fa--register-the-twitch-developer-application), [Part 2.4](#24-generate-an-eventsub-signing-secret)) and Cloudflare provisioning ([Part 3.1](#31-clone--create-twitch-cloudflare-resources), [Part 3.3](#33-generate-and-fill-wranglerjsonc)), then follow **[Option A](#option-a-cli-deploy--built-in-self-destructing-setup-wizard-setup--easiest-cli-flow)**. *(Skips manual numeric ID lookup in [2.3](#23-look-up-exact-numeric-user-ids-using-official-twitch-helix-api), manual KV instructions in [3.4](#34-upload-required-twitch_config-kv-instructions), manual OAuth routes in [Part 4](#part-4-built-in-oauth-authorization-zero-temporary-hack-apis), and manual EventSub `curl` calls in [Part 5](#part-5-register-twitch-eventsub-webhook-subscriptions).)*
 - **Option B — Full CLI / Manual Walkthrough:** Follow **[Option B](#option-b-full-cli--manual-walkthrough)** sequentially from [Accounts Overview](#accounts-overview--which-account-performs-each-step) through Parts 1–6.
 - **After initial setup:** Manage accounts, instructions, emotes, Channel Points, follower greetings, and break reminders in **[Ongoing Settings UI (`/admin`)](#ongoing-settings-ui-admin)**.
 
@@ -21,16 +21,16 @@
 If you prefer deploying via Wrangler CLI without running manual `curl` commands, looking up numeric Twitch user IDs, or running `wrangler kv key put` manually, `michanbot-twitch` includes a **built-in, self-destructing browser wizard at `/setup`**.
 
 **Prerequisites before opening `/setup`:**
-- **Bootstrap `michanbot-brain`:** Run `npm run deploy:bootstrap` in [michanbot-brain-public](https://github.com/michanbot19/michanbot-brain-public) first.
+- **Deploy standalone `michanbot-brain`:** Set up and deploy [michanbot-brain-public](https://github.com/michanbot19/michanbot-brain-public) first (`npm run deploy` in Brain—no bootstrap or reverse Twitch binding is needed).
 - **Complete Twitch accounts & Developer Console prerequisites:**
   - Review [Accounts Overview](#accounts-overview--which-account-performs-each-step) and prepare your dedicated Bot Account ([Part 2.1](#21-prepare-the-bot-account)).
   - Enable 2FA on the app-owner account and register a **`Confidential`** (`Chat Bot`) Twitch Developer Application in Twitch Developer Console ([Part 2.2](#22-enable-2fa--register-the-twitch-developer-application)) to obtain **`TWITCH_CLIENT_ID`** and **`TWITCH_CLIENT_SECRET`**. *(If you register the Twitch app before deploying your Worker, enter `http://localhost` temporarily as the OAuth Redirect URL and replace it with the exact callback URL shown in `/setup` Step 1—or register the app right after `npm run deploy` prints your live Worker URL.)*
   - Generate your EventSub signing secret **`TWITCH_EVENTSUB_SECRET`** ([Part 2.4](#24-generate-an-eventsub-signing-secret)).
   - **Skip [Part 2.3](#23-look-up-exact-numeric-user-ids-using-official-twitch-helix-api)** — `/setup` looks up numeric Twitch user IDs automatically.
-- **Provision Cloudflare resources & deploy both Workers:**
-  - Clone this repo (`git clone https://github.com/michanbot19/michanbot-twitch-public.git && cd michanbot-twitch-public`) and create Twitch's two KV namespaces + one D1 database ([Part 3.1](#31-clone--create-twitch-cloudflare-resources-reuse-brains-queue)).
-  - Run `npm run setup` and fill in your Worker name, Brain service, shared Queue name, KV IDs, and D1 UUID in `wrangler.jsonc` ([Part 3.3](#33-generate-and-fill-wranglerjsonc)), **leaving** the five commented optional `TWITCH_BROADCASTER_*`/`TWITCH_BOT_*`/`TWITCH_REDIRECT_URI` lines omitted so `/setup` owns them in KV.
-  - Run `npm run deploy` here, and then run `npm run deploy` in `michanbot-brain` to activate Brain's full configuration (`MICHANBOT_TWITCH`, Queue consumer, and daily Cron).
+- **Provision Cloudflare resources & deploy Twitch:**
+  - Clone this repo (`git clone https://github.com/michanbot19/michanbot-twitch-public.git && cd michanbot-twitch-public`) and create Twitch's Queue, two KV namespaces, and one D1 database ([Part 3.1](#31-clone--create-twitch-cloudflare-resources)).
+  - Run `npm run setup` and fill in your Worker name, Brain service (`BRAIN_SERVICE`), Queue name (for both `REPLY_QUEUE` producer and consumer), KV IDs (`TWITCH_TOKENS`, `TWITCH_CONFIG`), and D1 UUID in `wrangler.jsonc` ([Part 3.3](#33-generate-and-fill-wranglerjsonc)), **leaving** the five commented optional `TWITCH_BROADCASTER_*`/`TWITCH_BOT_*`/`TWITCH_REDIRECT_URI` lines omitted so `/setup` owns them in KV.
+  - Run `npm run deploy` here. *(You do not need to edit or redeploy `michanbot-brain`.)*
 
 1. **Arm `/setup` with a one-time passphrase:** In **Cloudflare Dashboard → Workers & Pages → your Worker → Settings → Variables and Secrets** (or via `npx wrangler secret put SETUP_TOKEN --config wrangler.jsonc`), add a **Secret** named `SETUP_TOKEN` (at least 16 characters — invent any strong passphrase).
    - Without `SETUP_TOKEN`, `/setup` always returns **HTTP `404 Not Found`**.
@@ -38,7 +38,7 @@ If you prefer deploying via Wrangler CLI without running manual `curl` commands,
 3. **Open `https://<your-twitch-worker-host>/setup`** and enter your `SETUP_TOKEN`.
 4. **Follow Steps 1–6 in the browser:**
    - Copy your exact **OAuth Redirect URL** (`https://<your-host>/oauth/callback`) into your Twitch App in [Twitch Developer Console](https://dev.twitch.tv/console/apps) → **Manage** (`Confidential` app, `Chat Bot` category — see [Part 2.2](#22-enable-2fa--register-the-twitch-developer-application)), click **Add**, and click **Save** (replacing `http://localhost` if you used a placeholder).
-   - Type your **Main Streamer** and **Bot** Twitch usernames — the wizard resolves both numeric user IDs via Twitch Helix automatically and saves them to `TWITCH_CONFIG` KV. *(Make sure your **Bot** username matches `vars.BOT_LOGIN` in `michanbot-brain`'s `wrangler.jsonc`; `/setup` does not edit Brain's config.)*
+   - Type your **Main Streamer** and **Bot** Twitch usernames — the wizard resolves both numeric user IDs via Twitch Helix automatically and saves them to `TWITCH_CONFIG` KV.
    - Paste or load starter **Twitch Chat Instructions** (saved directly to `TWITCH_CONFIG` KV).
    - Click the guided **Bot Account OAuth** (in an Incognito window) and **Main Streamer Account OAuth** buttons.
    - Click **Register EventSub Webhooks** (1-click registration + live `"enabled"` check, no `curl`).
@@ -157,7 +157,7 @@ You need your Worker's exact public HTTPS hostname before finishing Twitch Devel
   3. Open the Twitch Developer Console: `https://dev.twitch.tv/console/apps`.
      *(If you just enabled 2FA, refresh the console page so it picks up the change.)*
   4. Click **Register Your Application** and fill in every field carefully:
-     - **Name:** A unique name across all Twitch apps (e.g. `my-channel-ai-bot`). This name appears on the Twitch OAuth consent screen and under **Connections → Other Connections**.
+     - **Name:** A unique name across all Twitch apps (e.g. `my-channel-chat-bot`). **Do not include the word `Twitch`**—Twitch rejects application names containing `"Twitch"`. This name appears on the Twitch OAuth consent screen and under **Connections → Other Connections**.
      - **OAuth Redirect URLs:** Enter your exact Worker callback URL from Part 1 (or from `npm run deploy` output):
        ```text
        https://<your-twitch-worker-name>.<your-subdomain>.workers.dev/oauth/callback
@@ -211,42 +211,44 @@ export TWITCH_EVENTSUB_SECRET=$(openssl rand -hex 32)
 
 Never commit `TWITCH_CLIENT_SECRET`, `TWITCH_EVENTSUB_SECRET`, or `$APP_TOKEN` to Git.
 
-> **Using [Option A (`/setup` wizard)](#option-a-cli-deploy--built-in-self-destructing-setup-wizard-setup--easiest-cli-flow)?** Your Twitch Developer Console prerequisites are complete — continue to **[Part 3.1](#31-clone--create-twitch-cloudflare-resources-reuse-brains-queue)** (if you have not provisioned Cloudflare KV/D1 yet) or return to **[Option A](#option-a-cli-deploy--built-in-self-destructing-setup-wizard-setup--easiest-cli-flow)** to upload secrets and open `/setup`.
+> **Using [Option A (`/setup` wizard)](#option-a-cli-deploy--built-in-self-destructing-setup-wizard-setup--easiest-cli-flow)?** Your Twitch Developer Console prerequisites are complete — continue to **[Part 3.1](#31-clone--create-twitch-cloudflare-resources)** (if you have not provisioned Cloudflare Queue/KV/D1 yet) or return to **[Option A](#option-a-cli-deploy--built-in-self-destructing-setup-wizard-setup--easiest-cli-flow)** to upload secrets and open `/setup`.
 
 ---
 
-## Part 3: Cloudflare Resources, Config & Deterministic Bootstrap Deployment
+## Part 3: Cloudflare Resources, Config & One-Way Deployment
 
-`michanbot-brain` and `michanbot-twitch` share **one Cloudflare Queue** (created once during Brain setup) and reference each other via **Cloudflare Service Bindings** (`MICHANBOT_BRAIN` ↔ `MICHANBOT_TWITCH`). Because Cloudflare requires a Service Binding's target Worker to already exist at deploy time, follow this exact 3-step bootstrap order on a fresh Cloudflare account:
+`michanbot-twitch` owns its own Cloudflare Queue (both producer and consumer) and calls your standalone `michanbot-brain` Worker one-way through the `BRAIN_SERVICE` Service Binding:
 
-1. Bootstrap-deploy `michanbot-brain` (`npm run deploy:bootstrap` in Brain) without `MICHANBOT_TWITCH` or Queue consumers active yet.
-2. Deploy `michanbot-twitch` (this Worker) with `MICHANBOT_BRAIN` pointing to Brain.
-3. Run full `npm run deploy` in `michanbot-brain` to activate `MICHANBOT_TWITCH`, the shared Queue consumer, and scheduled cleanup.
+1. Deploy standalone `michanbot-brain` (`npm run deploy` in Brain).
+2. Provision Twitch's Queue, KV namespaces, and D1 database, then deploy `michanbot-twitch` with `BRAIN_SERVICE` pointing to Brain. *(No Brain edits or redeploys are needed afterward.)*
 
-### 3.1 Clone & Create Twitch Cloudflare Resources (Reuse Brain's Queue)
+### 3.1 Clone & Create Twitch Cloudflare Resources
 
 - **Target: Cloudflare Account** (run inside your `michanbot-twitch-public` checkout)
 
-Do **not** create a second Queue — reuse the exact Queue name you already created during `michanbot-brain` setup (e.g. `my-bot-replies`). Clone this repository and create only Twitch's two KV namespaces and one D1 database:
+Clone this repository and create Twitch's Queue, two KV namespaces, and one D1 database:
 
 ```sh
 git clone https://github.com/michanbot19/michanbot-twitch-public.git
 cd michanbot-twitch-public
 npm ci
 
-# 1. Create Twitch's two KV namespaces (note the 32-character ID printed for each)
+# 1. Create Twitch's Queue (used as both producer and consumer)
+npx wrangler queues create my-bot-replies
+
+# 2. Create Twitch's two KV namespaces (note the 32-character ID printed for each)
 npx wrangler kv namespace create MY_TWITCH_TOKENS
 npx wrangler kv namespace create MY_TWITCH_CONFIG
 
-# 2. Create Twitch's D1 database (note the UUID database_id printed)
+# 3. Create Twitch's D1 database (note the UUID database_id printed)
 npx wrangler d1 create my-twitch-reminders
 ```
 
 > The D1 tables (`twitch_message_dedup`, `twitch_break_reminders`, and `twitch_setup_state`) are created automatically by the Worker on first use and daily cleanup — no manual SQL step is required for `michanbot-twitch`.
 
-### 3.2 Bootstrap-Deploy `michanbot-brain` First
+### 3.2 Deploy Standalone `michanbot-brain` First
 
-Before deploying `michanbot-twitch`, create Brain's resources (including the shared Queue `my-bot-replies`, `MICHANBOT_CONFIG` KV with `gemini:persona:core`, and `CHAT_MEMORY_DB` D1 with migrations `0001` + `0002`), configure Brain's `wrangler.jsonc` with `MICHANBOT_TWITCH` set to `<your-twitch-worker-name>`, and run **`npm run deploy:bootstrap`** inside `michanbot-brain`. See [michanbot-brain-public `docs/SETUP_GUIDE.md`](https://github.com/michanbot19/michanbot-brain-public/blob/main/docs/SETUP_GUIDE.md) for Brain's exact steps.
+Before deploying `michanbot-twitch`, make sure `michanbot-brain` is deployed in the same Cloudflare account (with `BRAIN_CONFIG` KV containing `gemini:persona:core`, `CHAT_MEMORY_DB` D1, and `GEMINI_API_KEY` secret). See [michanbot-brain-public `docs/SETUP_GUIDE.md`](https://github.com/michanbot19/michanbot-brain-public/blob/main/docs/SETUP_GUIDE.md) for Brain's exact steps.
 
 ### 3.3 Generate and Fill `wrangler.jsonc`
 
@@ -258,13 +260,13 @@ npm run setup
 
 Open the generated, **git-ignored** `wrangler.jsonc` and replace **every** required resource placeholder:
 
-- `name`: `"<your-twitch-worker-name>"` (must match what you planned in Part 1 and configured in Brain's `MICHANBOT_TWITCH` service binding)
-- `services[0].service`: `"<your-brain-worker-name>"` (omit `"environment"` unless your Brain Worker uses a named Wrangler environment)
-- `queues.producers[0].queue`: `"my-bot-replies"` (exact shared Queue name created during Brain setup)
-- `kv_namespaces[0].id`: 32-char ID of `MY_TWITCH_TOKENS` (keep `"binding": "MICHANBOT_TOKENS"`)
+- `name`: `"<your-twitch-worker-name>"` (must match what you planned in Part 1)
+- `services[0].service`: `"<your-brain-worker-name>"` (keep `"binding": "BRAIN_SERVICE"`; omit `"environment"` unless your Brain Worker uses a named Wrangler environment)
+- `queues.producers[0].queue` **and** `queues.consumers[0].queue`: `"my-bot-replies"` (exact Queue name created in 3.1; keep `"binding": "REPLY_QUEUE"`)
+- `kv_namespaces[0].id`: 32-char ID of `MY_TWITCH_TOKENS` (keep `"binding": "TWITCH_TOKENS"`)
 - `kv_namespaces[1].id`: 32-char ID of `MY_TWITCH_CONFIG` (keep `"binding": "TWITCH_CONFIG"`)
 - `d1_databases[0].database_id`: UUID of `my-twitch-reminders` (keep `"binding": "TWITCH_REMINDERS_DB"`)
-- Optional identity vars (`TWITCH_BROADCASTER_ID`, `TWITCH_BROADCASTER_LOGIN`, `TWITCH_BOT_ID`, `TWITCH_BOT_LOGIN`, `TWITCH_REDIRECT_URI`): `wrangler.example.jsonc` leaves all five **commented out (omitted) by default** for `/setup` wizard mode (recommended). Only uncomment and fill all four identity vars (plus optional `TWITCH_REDIRECT_URI`) if you prefer Manual Wrangler-managed identity—do **not** uncomment placeholder values. Either way, keep `michanbot-brain`'s `vars.BOT_LOGIN` aligned with your Twitch Bot Account's lowercase login.
+- Optional identity vars (`TWITCH_BROADCASTER_ID`, `TWITCH_BROADCASTER_LOGIN`, `TWITCH_BOT_ID`, `TWITCH_BOT_LOGIN`, `TWITCH_REDIRECT_URI`): `wrangler.example.jsonc` leaves all five **commented out (omitted) by default** for `/setup` wizard mode (recommended). Only uncomment and fill all four identity vars (plus optional `TWITCH_REDIRECT_URI`) if you prefer Manual Wrangler-managed identity—do **not** uncomment placeholder values.
 - Keep `MODULE_DELIVERY: "twitch-api"`, `MODULE_REMINDERS: "native"` (or `"disabled"`), `REMINDER_LANGUAGE: "English"` (or `"Thai"` / `"Japanese"`), `observability.redact_query_string: true`, and both cron triggers unchanged.
 
 > **Private repository note:** In public clones, `/wrangler.jsonc` is git-ignored so personal resource IDs are never committed accidentally. Only commit non-secret `wrangler.jsonc` if you intentionally maintain a **private** deployment repository connected to Cloudflare Workers Builds—and never place secrets in `wrangler.jsonc`.
@@ -291,18 +293,13 @@ npx wrangler kv key put "instructions" \
 
 *(Optional)* Upload custom emote meanings (`emotes` key) or Channel Points reward rules (`redemptions` key) to `TWITCH_CONFIG` as documented in [docs/PLATFORM_PERSONA.md](PLATFORM_PERSONA.md) (or manage them in `/admin`).
 
-### 3.5 Deploy Twitch, Complete Brain's Binding, and Upload Secrets
+### 3.5 Deploy Twitch and Upload Secrets
 
-First deploy `michanbot-twitch` so Cloudflare creates the Worker script, then run full `npm run deploy` in `michanbot-brain` to attach its reciprocal `MICHANBOT_TWITCH` binding, and upload Twitch's three secrets:
+Deploy `michanbot-twitch` and upload its three Twitch secrets:
 
 ```sh
-# Inside michanbot-twitch:
 npm run deploy
 
-# Inside michanbot-brain (now that your Twitch Worker exists):
-# npm run deploy
-
-# Back in michanbot-twitch — upload secrets:
 printf '%s' "$TWITCH_CLIENT_ID" | npx wrangler secret put TWITCH_CLIENT_ID --config wrangler.jsonc
 printf '%s' "$TWITCH_CLIENT_SECRET" | npx wrangler secret put TWITCH_CLIENT_SECRET --config wrangler.jsonc
 printf '%s' "$TWITCH_EVENTSUB_SECRET" | npx wrangler secret put TWITCH_EVENTSUB_SECRET --config wrangler.jsonc
@@ -365,7 +362,7 @@ Complete **both** browser flows below, paying strict attention to which Twitch a
      ```text
      Bot (<bot_login>) OAuth connected successfully!
      ```
-     The Worker stores the bot's access token and refresh token in `MICHANBOT_TOKENS` KV under `"bot_oauth"` and refreshes it automatically.
+     The Worker stores the bot's access token and refresh token in `TWITCH_TOKENS` KV under `"bot_oauth"` and refreshes it automatically.
      *(If you accidentally signed in as the Main Streamer Account, the Worker refuses with HTTP `403: Wrong Twitch account. Please authorize as <bot_login>.`)*
   7. *(Optional — only if you want the bot to use your channel's **follower** emotes in Emote Replies)*: Have your **Bot Account** follow your Main Streamer channel on Twitch. Following is not required and is never assumed.
   8. *(Optional — only if enabling Follower Greeting)*: While still signed in as the **Bot Account**, open `https://<your-twitch-worker-name>.<your-subdomain>.workers.dev/oauth/start?feature=follows` and approve `moderator:read:followers`.
@@ -516,9 +513,9 @@ Confirm every created subscription has `"status": "enabled"`.
    @<bot_login> hello!
    ```
 3. You should see:
-   - `michanbot-twitch` receives the verified EventSub webhook and enqueues the message to your Queue.
-   - `michanbot-brain` consumes the Queue message, calls Gemini, and invokes `MICHANBOT_TWITCH.deliverReply()`.
-   - `michanbot-twitch` posts the reply in chat as the **Bot Account**.
+   - `michanbot-twitch` receives the verified EventSub webhook and enqueues the message to `REPLY_QUEUE`.
+   - `michanbot-twitch`'s Queue consumer loads Twitch platform context, calls `BRAIN_SERVICE.processTwitchMessage()`, and receives the generated reply from `michanbot-brain`.
+   - `michanbot-twitch` posts the reply directly in chat as the **Bot Account**.
 
 ### Common Setup Issues
 
@@ -530,7 +527,7 @@ Confirm every created subscription has `"status": "enabled"`.
 | EventSub `POST /eventsub/subscriptions` returns `403 subscription missing proper authorization` | Missing OAuth grant on either account | Complete **both** Step 4A (**Bot Account** via `/oauth/start`) and Step 4B (**Main Streamer Account** via `/oauth/broadcaster/start`), then retry. |
 | EventSub subscription shows `webhook_callback_verification_failed` | `TWITCH_EVENTSUB_SECRET` in Cloudflare does not match `transport.secret`, or callback URL is wrong | Re-put `TWITCH_EVENTSUB_SECRET` with the exact 10–100 ASCII char secret, verify `curl https://<host>/twitch` returns HTTP `200`, delete the failed subscription, and re-create it. |
 | `GET /` returns `503 misconfigured` mentioning `TWITCH_CONFIG` | Missing `instructions` key in `TWITCH_CONFIG` KV | Re-run Step 3.4 with `--remote --config wrangler.jsonc`. |
-| Chat message arrives in Twitch logs but no reply appears | `BOT_LOGIN` in Brain doesn't match `TWITCH_BOT_LOGIN`, or Brain secrets/KV (`GEMINI_API_KEY`, `gemini:persona:core`) are missing | Run `npx wrangler tail --config wrangler.jsonc` inside `michanbot-brain` for the named configuration error and repair command. |
+| Chat message arrives in Twitch logs but no reply appears | `queues.consumers` is missing or mismatches `queues.producers`, `BRAIN_SERVICE` points to the wrong Worker, or Brain secrets/KV (`GEMINI_API_KEY`, `gemini:persona:core` in `BRAIN_CONFIG`) are missing | Check `wrangler.jsonc` bindings in `michanbot-twitch` and run `npx wrangler tail --config wrangler.jsonc` on both Workers for the exact error. |
 | Emote Replies sends no emotes, or `/admin → Emotes` warns about `user:read:emotes` | Bot OAuth token was authorized before `user:read:emotes` was added | Open `/admin → Emotes` and re-authorize the **Bot Account** (use **Copy Login URL** in an Incognito window). Emotes fail closed with zero emotes in replies until verified. |
 | Channel follower emotes show **Not following** / **Can't send** in `/admin → Emotes` | The Bot Account is not following your channel on Twitch | Have the **Bot Account** follow your channel on Twitch, then refresh `/admin`. |
 | Break reminders do not post while streaming live | Break Reminder or Core was switched OFF in `/admin` (or `MODULE_REMINDERS="disabled"`) | Ensure `MODULE_REMINDERS: "native"` in Wrangler vars, and confirm **Core** and **Break Reminder** are switched ON in `/admin`. |

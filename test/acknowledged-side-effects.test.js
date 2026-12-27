@@ -37,7 +37,7 @@ test("Queue failure still propagates and does not mark as enqueued", async () =>
           };
         }
       },
-      MICHANBOT_QUEUE: {
+      REPLY_QUEUE: {
         async send() { throw new Error("queue unavailable"); }
       }
     }, input),
@@ -63,7 +63,7 @@ test("D1 lookup outage fails closed before enqueueing a mention", async () => {
           };
         }
       },
-      MICHANBOT_QUEUE: {
+      REPLY_QUEUE: {
         async send() { actions.push("send"); }
       }
     }, input),
@@ -81,7 +81,7 @@ test("missing queue binding fails before reading D1", async () => {
         prepare() { actions.push("prepare"); throw new Error("must not query D1"); }
       }
     }, input),
-    /MICHANBOT_QUEUE binding is missing or invalid/
+    /REPLY_QUEUE binding is missing or invalid/
   );
   assert.deepEqual(actions, []);
 });
@@ -100,7 +100,7 @@ test("confirmed Twitch API delivery returns success even when sent-marker persis
     const response = await deliverReply({
       ...identityEnv,
       TWITCH_CLIENT_ID: "id",
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get(key) {
           if (key === "bot_oauth") return { access_token: "token", expires_at: Date.now() + 600000 };
           return null;
@@ -167,7 +167,7 @@ test("Queue marker-write failure is logged and still acknowledges signed chat en
           };
         }
       },
-      MICHANBOT_QUEUE: {
+      REPLY_QUEUE: {
         async send(job) { jobs.push(job); }
       }
     }, input);

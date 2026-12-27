@@ -9,7 +9,10 @@ import type { StreamStatus, ReminderDelivery } from "./shared.ts";
 interface TwitchStreamsResponse {
   data?: Array<{ user_id?: string; type?: string; id?: string; started_at?: string }>;
 }
-export async function getStreamStatus(env: TwitchEnvironment): Promise<StreamStatus> {
+export async function getStreamStatus(
+  env: TwitchEnvironment,
+  request: typeof fetch = fetch
+): Promise<StreamStatus> {
   const identity = getTwitchIdentity(env);
   const headers = await getTwitchHelixHeaders(env, "Twitch bot access token unavailable.");
 
@@ -22,7 +25,7 @@ export async function getStreamStatus(env: TwitchEnvironment): Promise<StreamSta
     identity.broadcasterId
   );
 
-  const response = await fetch(url.toString(), {
+  const response = await request(url.toString(), {
     headers,
     signal: AbortSignal.timeout(
       SETTINGS.timeoutMs

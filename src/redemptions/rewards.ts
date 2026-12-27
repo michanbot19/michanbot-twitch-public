@@ -1,4 +1,5 @@
 import type { TwitchEnvironment } from "../types.ts";
+import { getTokensKv } from "../config/bindings.ts";
 import { getTwitchIdentity } from "../config/identity.ts";
 import {
   BroadcasterRedemptionsTokenError,
@@ -208,10 +209,11 @@ export async function loadTwitchChannelRewards(
   }
 
   const clientId = typeof env.TWITCH_CLIENT_ID === "string" ? env.TWITCH_CLIENT_ID.trim() : "";
+  const tokensKv = getTokensKv(env);
   if (
     !/^[1-9][0-9]*$/.test(broadcasterId) ||
     !clientId ||
-    typeof env.MICHANBOT_TOKENS?.get !== "function"
+    typeof tokensKv?.get !== "function"
   ) {
     return Object.freeze({
       status: "unconfigured",

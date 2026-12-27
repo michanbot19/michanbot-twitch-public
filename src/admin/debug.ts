@@ -4,10 +4,22 @@ import type {
   BrainHealthDiagnostics,
   BrainModelDiagnostic,
   BrainTwitchReplyDiagnostic,
+  ContextEntry,
   TwitchEnvironment
 } from "../types.ts";
+import type { DeliveryRequest, DeliveryResult } from "../modules/contracts.ts";
+import {
+  getBrainService,
+  getBrainServiceBindingName,
+  getReplyQueue,
+  getReplyQueueBindingName
+} from "../config/bindings.ts";
 import { getTwitchIdentity, resolveEffectiveEnv, type TwitchIdentity } from "../config/identity.ts";
 import { getTwitchInstructions } from "../platform-instructions.ts";
+import { getTwitchChatContextEntries } from "../stream-context.ts";
+import { getStreamStatus } from "../reminders/twitch.ts";
+import { formatEmoteUsageInstructions, resolveEmoteUsagePolicy } from "../emotes/usage.ts";
+import { createTwitchModules } from "../modules/runtime.ts";
 import { getBotAccessToken } from "../oauth/token.ts";
 import {
   isValidEventSubSecretFormat,
@@ -90,6 +102,52 @@ function safeErrorMessage(error: unknown): string {
 function isRpcMethodMissingError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error || "");
   return /not a function|does not have a method|no such method|unimplemented/i.test(msg);
+}
+
+function classifyLocalDeliveryFailure(error: unknown): { reason: string; fix: string } {
+  const msg = safeErrorMessage(error);
+
+  if (/Bot OAuth token missing|refresh token missing/i.test(msg)) {
+    return {
+      reason: `Twitch chat delivery failed because the bot OAuth token is missing (${msg}).`,
+      fix: "Open Core in /admin and click Login Bot / Reconnect using an Incognito window."
+    };
+  }
+  if (/token refresh failed/i.test(msg)) {
+    return {
+      reason: `Twitch rejected refreshing the bot OAuth token (${msg}).`,
+      fix: "Open Core in /admin and reconnect the Bot Account (its authorization was revoked or expired)."
+    };
+  }
+  if (/HTTP (401|403)/i.test(msg)) {
+    return {
+      reason: `Twitch rejected sending the chat message due to missing authorization (${msg}).`,
+      fix: "Reconnect the Bot Account in Core (Incognito window) and make sure it has user:write:chat and user:bot scopes."
+    };
+  }
+  const dropMatch = msg.match(/HTTP 200 \(([^)]+)\)/);
+  if (dropMatch) {
+    return {
+      reason: `Twitch accepted the API request but dropped the chat message (drop reason: ${dropMatch[1]}).`,
+      fix: "Check if the bot account is banned/timed out, blocked by AutoMod or blocked terms, or restricted by follower-only, sub-only, or slow mode. Running /mod <bot_username> in Twitch chat avoids most chat restrictions."
+    };
+  }
+  if (/TWITCH_REMINDERS_DB/i.test(msg)) {
+    return {
+      reason: `Twitch Worker D1 database is unavailable (${msg}).`,
+      fix: "Check the TWITCH_REMINDERS_DB D1 binding on your Twitch Worker."
+    };
+  }
+  if (/not confirmed/i.test(msg)) {
+    return {
+      reason: "Twitch chat delivery was not confirmed.",
+      fix: "Check your Twitch Worker logs and Bot Account authorization in Core."
+    };
+  }
+  return {
+    reason: `Failed to deliver the reply to Twitch chat (${msg}).`,
+    fix: "Check your Twitch Worker logs and Bot Account authorization in Core."
+  };
 }
 
 function describeEventSubStatusFailure(status: string): { reason: string; fix: string } {
@@ -200,7 +258,7 @@ function isEmotesConfigError(msg: string): boolean {
 }
 
 /**
- * Live read-only health checks across both michanbot-twitch and michanbot-brain.
+ * Live read-only health checks across both the Twitch Worker and Brain Worker.
  * Does not spend Gemini tokens, post to Twitch chat, or expose secrets/persona text.
  */
 export async function runAdminHealthDiagnostics(
@@ -232,7 +290,7 @@ export async function runAdminHealthDiagnostics(
       label: "Twitch App Secrets",
       status: "fail",
       summary: `Missing required Twitch secret(s): ${missingSecrets.join(", ")}.`,
-      fix: "Add the missing secrets in Cloudflare Dashboard → michanbot-twitch → Settings → Variables and Secrets."
+      fix: "Add the missing secrets in Cloudflare Dashboard → your Twitch Worker → Settings → Variables and Secrets."
     });
   } else if (!validEventSubSecret) {
     twitchChecks.push({
@@ -287,8 +345,8 @@ export async function runAdminHealthDiagnostics(
       id: "twitch_instructions",
       label: "Platform Instructions & Emotes (KV)",
       status: "fail",
-      summary: "TWITCH_CONFIG KV binding is missing on michanbot-twitch.",
-      fix: "Bind the TWITCH_CONFIG KV namespace to michanbot-twitch in Cloudflare Dashboard."
+      summary: "TWITCH_CONFIG KV binding is missing on your Twitch Worker.",
+      fix: "Bind the TWITCH_CONFIG KV namespace to your Twitch Worker in Cloudflare Dashboard."
     });
   } else {
     try {
@@ -568,8 +626,10 @@ export async function runAdminHealthDiagnostics(
   // 6. Queue, D1 & Modules check
   const checkBindingsAndModules = async (): Promise<BrainDiagnosticCheck> => {
     const problems: string[] = [];
-    if (typeof effectiveEnv.MICHANBOT_QUEUE?.send !== "function") {
-      problems.push("MICHANBOT_QUEUE producer binding is missing");
+    const replyQueue = getReplyQueue(effectiveEnv);
+    const queueBindingName = getReplyQueueBindingName(effectiveEnv);
+    if (typeof replyQueue?.send !== "function") {
+      problems.push(`${queueBindingName} producer binding is missing`);
     }
     const moduleStatus = describeTwitchModuleConfiguration(effectiveEnv);
     if (!moduleStatus.configurationValid) {
@@ -594,7 +654,7 @@ export async function runAdminHealthDiagnostics(
         label: "Queue, D1 & Modules",
         status: "fail",
         summary: `Twitch Worker binding/module issue(s): ${problems.join("; ")}.`,
-        fix: "Check MICHANBOT_QUEUE, TWITCH_REMINDERS_DB, and MODULE_* settings on michanbot-twitch."
+        fix: `Check ${queueBindingName}, TWITCH_REMINDERS_DB, and MODULE_* settings on your Twitch Worker.`
       };
     }
 
@@ -602,7 +662,7 @@ export async function runAdminHealthDiagnostics(
       id: "twitch_bindings",
       label: "Queue, D1 & Modules",
       status: "ok",
-      summary: "MICHANBOT_QUEUE, TWITCH_REMINDERS_DB (D1), and Twitch modules are ready."
+      summary: `${queueBindingName}, TWITCH_REMINDERS_DB (D1), and Twitch modules are ready.`
     };
   };
 
@@ -611,34 +671,36 @@ export async function runAdminHealthDiagnostics(
     brainReport: BrainHealthDiagnostics | null;
     connectionCheck: BrainDiagnosticCheck;
   }> => {
-    if (!effectiveEnv.MICHANBOT_BRAIN) {
+    const brain = getBrainService(effectiveEnv);
+    const brainBindingName = getBrainServiceBindingName(effectiveEnv);
+    if (!brain) {
       return {
         brainReport: null,
         connectionCheck: {
           id: "brain_connection",
           label: "Twitch → Brain Service Binding",
           status: "fail",
-          summary: "MICHANBOT_BRAIN service binding is missing on michanbot-twitch.",
-          fix: "Bind michanbot-brain as MICHANBOT_BRAIN in michanbot-twitch Settings → Bindings."
+          summary: `${brainBindingName} service binding is missing on your Twitch Worker.`,
+          fix: `Bind your Brain Worker as ${brainBindingName} in your Twitch Worker Settings → Bindings.`
         }
       };
     }
 
-    if (typeof effectiveEnv.MICHANBOT_BRAIN.getHealthDiagnostics !== "function") {
+    if (typeof brain.getHealthDiagnostics !== "function") {
       return {
         brainReport: null,
         connectionCheck: {
           id: "brain_connection",
           label: "Twitch → Brain Service Binding",
           status: "warn",
-          summary: "MICHANBOT_BRAIN is bound, but this Brain deployment does not support live diagnostics yet.",
-          fix: "Deploy/merge the updated michanbot-brain Worker first, then refresh."
+          summary: `${brainBindingName} is bound, but this Brain deployment does not support live diagnostics yet.`,
+          fix: "Deploy/merge the updated Brain Worker first, then refresh."
         }
       };
     }
 
     try {
-      const report = await effectiveEnv.MICHANBOT_BRAIN.getHealthDiagnostics();
+      const report = await brain.getHealthDiagnostics();
       if (!report || !Array.isArray(report.checks)) {
         return {
           brainReport: null,
@@ -647,7 +709,7 @@ export async function runAdminHealthDiagnostics(
             label: "Twitch → Brain Service Binding",
             status: "fail",
             summary: "Brain returned an unexpected diagnostics response.",
-            fix: "Make sure both michanbot-brain and michanbot-twitch are deployed to the latest version."
+            fix: "Make sure both your Brain Worker and Twitch Worker are deployed to the latest version."
           }
         };
       }
@@ -657,7 +719,7 @@ export async function runAdminHealthDiagnostics(
           id: "brain_connection",
           label: "Twitch → Brain Service Binding",
           status: "ok",
-          summary: "Connected to michanbot-brain via service binding RPC."
+          summary: "Connected to your Brain Worker via service binding RPC."
         }
       };
     } catch (error) {
@@ -668,8 +730,8 @@ export async function runAdminHealthDiagnostics(
             id: "brain_connection",
             label: "Twitch → Brain Service Binding",
             status: "warn",
-            summary: "Connected to michanbot-brain, but it does not expose getHealthDiagnostics() yet.",
-            fix: "Deploy/merge the updated michanbot-brain Worker first, then refresh."
+            summary: "Connected to your Brain Worker, but it does not expose getHealthDiagnostics() yet.",
+            fix: "Deploy/merge the updated Brain Worker first, then refresh."
           }
         };
       }
@@ -679,8 +741,8 @@ export async function runAdminHealthDiagnostics(
           id: "brain_connection",
           label: "Twitch → Brain Service Binding",
           status: "fail",
-          summary: `Could not reach michanbot-brain (${safeErrorMessage(error)}).`,
-          fix: "Verify michanbot-brain is deployed in the same Cloudflare account and bound as MICHANBOT_BRAIN."
+          summary: `Could not reach your Brain Worker (${safeErrorMessage(error)}).`,
+          fix: `Verify your Brain Worker is deployed in the same Cloudflare account and bound as ${brainBindingName}.`
         }
       };
     }
@@ -713,7 +775,7 @@ export async function runAdminHealthDiagnostics(
         ...(matches
           ? {}
           : {
-              fix: `Set BOT_LOGIN to "${identity.botLogin}" in michanbot-brain (Cloudflare Dashboard → Settings → Variables and Secrets), or change Bot Username in Core.`
+              fix: `Set BOT_LOGIN to "${identity.botLogin}" in your Brain Worker (or omit BOT_LOGIN so Twitch supplies it), or change Bot Username in Core.`
             })
       });
     }
@@ -778,15 +840,19 @@ async function checkChatEventSubWarning(
 
 /**
  * Full end-to-end live reply test for the /admin Debug UI.
- * Always runs the complete pipeline including posting the bot's reply to live Twitch chat
- * (Twitch preflight -> Brain mention gate / rate limit / context assembly / Gemini -> Brain -> Twitch Helix chat send).
+ * Runs the complete one-way pipeline including posting the bot's reply to live Twitch chat
+ * (Twitch preflight & context -> Brain mention gate / rate limit / context assembly / Gemini -> Twitch Helix chat send).
  */
 export async function runAdminEndToEndTest(
   env: TwitchEnvironment,
   url: URL,
   body: Record<string, unknown>,
   requestFn: typeof fetch = fetch,
-  options: { now?: () => number } = {}
+  options: {
+    now?: () => number;
+    loadPlatformContextEntries?: (targetEnv: TwitchEnvironment) => Promise<readonly ContextEntry[]>;
+    deliverReply?: (targetEnv: TwitchEnvironment, input: DeliveryRequest) => Promise<DeliveryResult>;
+  } = {}
 ): Promise<AdminDebugTestResult> {
   const nowFn = typeof options.now === "function" ? options.now : Date.now;
   const startedAt = nowFn();
@@ -956,9 +1022,11 @@ export async function runAdminEndToEndTest(
   // Check inbound EventSub in parallel with Brain's end-to-end diagnostic run so we can warn if webhooks are off.
   const eventSubWarningPromise = checkChatEventSubWarning(effectiveEnv, url, identity, requestFn);
 
-  if (!effectiveEnv.MICHANBOT_BRAIN) {
-    const reason = "MICHANBOT_BRAIN service binding is missing on michanbot-twitch.";
-    const fix = "Bind michanbot-brain as MICHANBOT_BRAIN in michanbot-twitch Settings → Bindings.";
+  const brain = getBrainService(effectiveEnv);
+  const brainBindingName = getBrainServiceBindingName(effectiveEnv);
+  if (!brain) {
+    const reason = `${brainBindingName} service binding is missing on your Twitch Worker.`;
+    const fix = `Bind your Brain Worker as ${brainBindingName} in your Twitch Worker Settings → Bindings.`;
     steps.push({
       id: "brain_rpc",
       label: "Brain End-to-End Pipeline",
@@ -974,9 +1042,9 @@ export async function runAdminEndToEndTest(
     });
   }
 
-  if (typeof effectiveEnv.MICHANBOT_BRAIN.diagnoseTwitchReply !== "function") {
-    const reason = "michanbot-brain does not support the diagnoseTwitchReply() RPC yet.";
-    const fix = "Merge/deploy the updated michanbot-brain Worker first, then re-run this test.";
+  if (typeof brain.diagnoseTwitchReply !== "function") {
+    const reason = "Your Brain Worker does not support the diagnoseTwitchReply() RPC yet.";
+    const fix = "Merge/deploy the updated Brain Worker first, then re-run this test.";
     steps.push({
       id: "brain_rpc",
       label: "Brain End-to-End Pipeline",
@@ -990,19 +1058,62 @@ export async function runAdminEndToEndTest(
       botLogin: identity.botLogin,
       chatEventSubWarning: await eventSubWarningPromise
     });
+  }
+
+  const loadPlatformContextEntries = options.loadPlatformContextEntries ?? ((targetEnv: TwitchEnvironment) =>
+    getTwitchChatContextEntries(
+      targetEnv,
+      streamEnv => getStreamStatus(streamEnv, requestFn),
+      console,
+      async emoteEnv => {
+        try {
+          return formatEmoteUsageInstructions(await resolveEmoteUsagePolicy(emoteEnv, { request: requestFn }));
+        } catch {
+          return "";
+        }
+      }
+    )
+  );
+
+  let platformContextEntries: readonly ContextEntry[] | undefined;
+  if (trigger.requiresGeneration) {
+    try {
+      platformContextEntries = await loadPlatformContextEntries(effectiveEnv);
+    } catch (error) {
+      const reason = `Could not assemble Twitch platform context (${safeErrorMessage(error)}).`;
+      const fix = "Check Platform Instructions and Emotes in /admin, then retry.";
+      steps.push({
+        id: "twitch_context",
+        label: "Twitch Platform Context",
+        status: "fail",
+        summary: reason,
+        fix
+      });
+      return failEarly("twitch_context", reason, fix, {
+        testMessage,
+        channelLogin: identity.broadcasterLogin,
+        botLogin: identity.botLogin,
+        chatEventSubWarning: await eventSubWarningPromise
+      });
+    }
   }
 
   let brainResult: BrainTwitchReplyDiagnostic;
   try {
-    brainResult = await effectiveEnv.MICHANBOT_BRAIN.diagnoseTwitchReply(queuedMessage);
+    brainResult = await brain.diagnoseTwitchReply({
+      message: queuedMessage,
+      botLogin: identity.botLogin,
+      ...(platformContextEntries ? { platformContextEntries } : {}),
+      skipDelivery: true
+    });
   } catch (error) {
     const missingRpc = isRpcMethodMissingError(error);
     const reason = missingRpc
-      ? "michanbot-brain does not expose diagnoseTwitchReply() yet."
-      : `Calling michanbot-brain failed (${safeErrorMessage(error)}).`;
+      ? "Your Brain Worker does not expose diagnoseTwitchReply() yet."
+      : `Calling your Brain Worker failed (${safeErrorMessage(error)}).`;
     const fix = missingRpc
-      ? "Merge/deploy the updated michanbot-brain Worker first, then re-run this test."
-      : "Check that michanbot-brain is deployed and bound as MICHANBOT_BRAIN.";
+      ? "Merge/deploy the updated Brain Worker first, then re-run this test."
+      : `Check that your Brain Worker is deployed and bound as ${brainBindingName}.`;
     steps.push({
       id: "brain_rpc",
       label: "Brain End-to-End Pipeline",
@@ -1020,6 +1131,85 @@ export async function runAdminEndToEndTest(
 
   const chatEventSubWarning = await eventSubWarningPromise;
   const combinedSteps: BrainDiagnosticStep[] = [...steps, ...(Array.isArray(brainResult.steps) ? brainResult.steps : [])];
+
+  // One-way mode: Brain generated the reply and returned readyForDelivery=true so Twitch delivers locally.
+  if (
+    brainResult.ok &&
+    brainResult.readyForDelivery &&
+    !brainResult.delivered &&
+    typeof brainResult.replyText === "string" &&
+    brainResult.replyText.trim()
+  ) {
+    const step6Start = nowFn();
+    const deliverReplyFn = options.deliverReply ?? ((targetEnv, input) => createTwitchModules(targetEnv).delivery.deliver(input));
+    try {
+      const delivery = await deliverReplyFn(effectiveEnv, {
+        platform: "twitch",
+        channelId: queuedMessage.channelId,
+        messageId: queuedMessage.messageId,
+        username: queuedMessage.username,
+        text: brainResult.replyText
+      });
+
+      if (!delivery?.delivered) {
+        throw new Error("Twitch delivery not confirmed");
+      }
+
+      combinedSteps.push({
+        id: "twitch_delivery",
+        label: "Twitch Chat Delivery",
+        status: "ok",
+        summary: delivery.duplicate
+          ? "Reply was already delivered (deduplicated)."
+          : "Delivered reply to live Twitch chat.",
+        durationMs: Math.max(0, nowFn() - step6Start)
+      });
+
+      return {
+        ok: true,
+        failedStage: null,
+        reason: brainResult.model
+          ? `Bot replied in Twitch chat using ${brainResult.model}.`
+          : "Bot replied in Twitch chat.",
+        testMessage,
+        channelLogin: identity.broadcasterLogin,
+        botLogin: identity.botLogin,
+        replyText: brainResult.replyText,
+        model: brainResult.model ?? null,
+        delivered: true,
+        twitchMessageId: typeof delivery.twitchMessageId === "string" ? delivery.twitchMessageId : null,
+        chatEventSubWarning,
+        totalDurationMs: Math.max(0, nowFn() - startedAt),
+        steps: combinedSteps
+      };
+    } catch (error) {
+      const details = classifyLocalDeliveryFailure(error);
+      combinedSteps.push({
+        id: "twitch_delivery",
+        label: "Twitch Chat Delivery",
+        status: "fail",
+        summary: details.reason,
+        fix: details.fix,
+        durationMs: Math.max(0, nowFn() - step6Start)
+      });
+      return {
+        ok: false,
+        failedStage: "twitch_delivery",
+        reason: details.reason,
+        fix: details.fix,
+        testMessage,
+        channelLogin: identity.broadcasterLogin,
+        botLogin: identity.botLogin,
+        replyText: brainResult.replyText,
+        model: brainResult.model ?? null,
+        delivered: false,
+        twitchMessageId: null,
+        chatEventSubWarning,
+        totalDurationMs: Math.max(0, nowFn() - startedAt),
+        steps: combinedSteps
+      };
+    }
+  }
 
   return {
     ok: Boolean(brainResult.ok),

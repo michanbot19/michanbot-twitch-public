@@ -19,7 +19,8 @@ function validFork() {
   const c = JSON.parse(JSON.stringify(example));
   c.name = "other-twitch-worker";
   c.services[0].service = "other-brain-worker";
-  c.queues.producers[0].queue = "other-brain-queue";
+  c.queues.producers[0].queue = "other-reply-queue";
+  c.queues.consumers[0].queue = "other-reply-queue";
   c.kv_namespaces[0].id = "a".repeat(32);
   c.kv_namespaces[1].id = "b".repeat(32);
   c.d1_databases[0].database_id = "11111111-2222-4333-8444-555555555555";
@@ -35,9 +36,10 @@ test("fork template keeps the production binding contract but no production reso
   assert.equal(example.main, "src/worker.ts");
   assert.deepEqual(example.triggers, { crons: ["* * * * *", "0 0 * * *"] });
   assert.equal(example.observability.redact_query_string, true);
-  assert.equal(example.queues.producers[0].binding, "MICHANBOT_QUEUE");
-  assert.equal(example.services[0].binding, "MICHANBOT_BRAIN");
-  assert.equal(example.kv_namespaces[0].binding, "MICHANBOT_TOKENS");
+  assert.equal(example.queues.producers[0].binding, "REPLY_QUEUE");
+  assert.equal(example.queues.consumers[0].queue, example.queues.producers[0].queue);
+  assert.equal(example.services[0].binding, "BRAIN_SERVICE");
+  assert.equal(example.kv_namespaces[0].binding, "TWITCH_TOKENS");
   assert.equal(example.kv_namespaces[1].binding, "TWITCH_CONFIG");
   assert.equal(example.d1_databases[0].binding, "TWITCH_REMINDERS_DB");
   assert.equal(example.vars.MODULE_DELIVERY, "twitch-api");
@@ -73,18 +75,24 @@ test("template is intentionally not deployable until the user supplies required 
   assert.ok(errors.length >= 6);
   assert.ok(errors.some(x => x.includes("KV namespace ID")));
   assert.ok(errors.some(x => x.includes("D1 database UUID")));
-  assert.ok(errors.some(x => x.includes("MICHANBOT_BRAIN")));
-  assert.ok(errors.some(x => x.includes("MICHANBOT_QUEUE")));
+  assert.ok(errors.some(x => x.includes("BRAIN_SERVICE")));
+  assert.ok(errors.some(x => x.includes("REPLY_QUEUE")));
 
   // Replacing only the required Cloudflare resources produces a valid /setup wizard config.
   const wizardFromTemplate = JSON.parse(JSON.stringify(example));
   wizardFromTemplate.name = "other-twitch-worker";
   wizardFromTemplate.services[0].service = "other-brain-worker";
-  wizardFromTemplate.queues.producers[0].queue = "other-brain-queue";
+  wizardFromTemplate.queues.producers[0].queue = "other-reply-queue";
+  wizardFromTemplate.queues.consumers[0].queue = "other-reply-queue";
   wizardFromTemplate.kv_namespaces[0].id = "a".repeat(32);
   wizardFromTemplate.kv_namespaces[1].id = "b".repeat(32);
   wizardFromTemplate.d1_databases[0].database_id = "11111111-2222-4333-8444-555555555555";
   assert.deepEqual(validateForkConfig(wizardFromTemplate), []);
+
+  // Missing queues.consumers is rejected now that Twitch owns Queue consumption.
+  const withoutConsumer = JSON.parse(JSON.stringify(wizardFromTemplate));
+  delete withoutConsumer.queues.consumers;
+  assert.ok(validateForkConfig(withoutConsumer).some(x => x.includes("queues.consumers[0].queue")));
 
   // Placeholder or partial identity vars remain rejected when uncommented/configured.
   const withPlaceholders = JSON.parse(JSON.stringify(wizardFromTemplate));
@@ -107,21 +115,22 @@ test("valid independent fork passes preflight without contacting Cloudflare", ()
   assert.deepEqual(validateForkConfig(validFork()), []);
 });
 
-test("fork preflight rejects reused production resources, unsafe OAuth config or secret vars", () => {
+test("fork preflight rejects reused production resources, mismatched consumer queue, unsafe OAuth config or secret vars", () => {
   const cases = [
     c => { c.vars.TWITCH_BROADCASTER_ID = "REPLACE_ME"; },
     c => { c.vars.TWITCH_BOT_LOGIN = "NOT_LOWERCASE"; },
     c => { c.vars.TWITCH_REDIRECT_URI = "http://localhost/oauth/callback"; },
     c => { c.vars.TWITCH_CLIENT_SECRET = "unsafe"; },
     c => { c.observability.redact_query_string = false; },
-    c => { c.triggers.crons.pop(); }
+    c => { c.triggers.crons.pop(); },
+    c => { c.queues.consumers[0].queue = "different-queue-name"; }
   ];
   if (prod) {
     cases.unshift(
       c => { c.name = prod.name; },
       c => { c.kv_namespaces[0].id = prod.kv_namespaces[0].id; },
       c => { c.d1_databases[0].database_id = prod.d1_databases[0].database_id; },
-      c => { c.queues.producers[0].queue = prod.queues.producers[0].queue; },
+      c => { c.queues.producers[0].queue = prod.queues.producers[0].queue; c.queues.consumers[0].queue = prod.queues.producers[0].queue; },
       c => { c.services[0].service = prod.services[0].service; }
     );
   }

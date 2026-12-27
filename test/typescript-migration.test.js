@@ -27,7 +27,7 @@ test("TypeScript modules expose the expected public entrypoints", () => {
 test("OAuth keeps a valid cached bot token without network or writes", async () => {
   const actions = [];
   const token = await typedOAuth.getBotAccessToken({
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get(key, type) {
         actions.push([key, type]);
         return { access_token: "cached-token", expires_at: Date.now() + 3600000 };
@@ -40,9 +40,9 @@ test("OAuth keeps a valid cached bot token without network or writes", async () 
 });
 
 test("OAuth fails closed when token is missing or cannot refresh", async () => {
-  const env = { MICHANBOT_TOKENS: { async get() { return null; } } };
+  const env = { TWITCH_TOKENS: { async get() { return null; } } };
   await assert.rejects(typedOAuth.getBotAccessToken(env), /token missing/i);
-  const expired = { MICHANBOT_TOKENS: { async get() { return { access_token: "old", expires_at: 1 }; } } };
+  const expired = { TWITCH_TOKENS: { async get() { return { access_token: "old", expires_at: 1 }; } } };
   await assert.rejects(typedOAuth.getBotAccessToken(expired), /refresh token missing/i);
 });
 
@@ -96,7 +96,7 @@ test("verified Twitch EventSub enqueues version-one message exactly once", async
         };
       }
     },
-    MICHANBOT_QUEUE: { async send(job) { jobs.push(job); } }
+    REPLY_QUEUE: { async send(job) { jobs.push(job); } }
   };
   assert.equal((await typedEventSub.handleTwitchWebhook(request(), env)).status, 200);
   assert.equal(jobs.length, 1);
@@ -165,7 +165,7 @@ test("offline reminder check does not query D1 or call Brain", async () => {
           return key === "features" ? JSON.stringify({ reminders: { enabled: true } }) : null;
         }
       },
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get(key, type) {
           assert.equal(key, "bot_oauth");
           assert.equal(type, "json");
@@ -175,7 +175,7 @@ test("offline reminder check does not query D1 or call Brain", async () => {
       TWITCH_REMINDERS_DB: {
         prepare() { throw new Error("should not access D1 offline"); }
       },
-      MICHANBOT_BRAIN: {
+      BRAIN_SERVICE: {
         async generateText() { throw new Error("should not generate offline"); }
       }
     };
@@ -202,7 +202,7 @@ test("break reminder is ON by default and skips without calling Twitch, D1, or B
       ...identityEnv,
       TWITCH_CLIENT_ID: "client",
       TWITCH_CONFIG: { async get() { return null; } },
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get() {
           return { access_token: "bot-token", expires_at: Date.now() + 600_000 };
         }
@@ -210,7 +210,7 @@ test("break reminder is ON by default and skips without calling Twitch, D1, or B
       TWITCH_REMINDERS_DB: {
         prepare() { throw new Error("offline stream check must not query D1"); }
       },
-      MICHANBOT_BRAIN: {
+      BRAIN_SERVICE: {
         async generateText() { throw new Error("offline stream check must not call Brain"); }
       }
     };
@@ -232,7 +232,7 @@ test("break reminder is ON by default and skips without calling Twitch, D1, or B
         TWITCH_REMINDERS_DB: {
           prepare() { throw new Error("must not access D1 when disabled"); }
         },
-        MICHANBOT_BRAIN: {
+        BRAIN_SERVICE: {
           async generateText() { throw new Error("must not call Brain when disabled"); }
         }
       };

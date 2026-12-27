@@ -95,7 +95,7 @@ test("both legacy and current sent keys suppress API delivery", async () => {
   }
 });
 
-test("successful Twitch acknowledgement triggers exactly one sent marker afterwards without writing to MICHANBOT_TOKENS", async () => {
+test("successful Twitch acknowledgement triggers exactly one sent marker afterwards without writing to TWITCH_TOKENS", async () => {
   const oldFetch = globalThis.fetch;
   const actions = [];
   globalThis.fetch = async (url, options) => {
@@ -107,7 +107,7 @@ test("successful Twitch acknowledgement triggers exactly one sent marker afterwa
     const env = {
       ...identityEnv,
       TWITCH_CLIENT_ID: "client-id",
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get(key, type) {
           actions.push({ type: "kv_get", key, variant: type });
           return key === "bot_oauth"
@@ -115,7 +115,7 @@ test("successful Twitch acknowledgement triggers exactly one sent marker afterwa
             : null;
         },
         async put() {
-          throw new Error("MICHANBOT_TOKENS must never be written for deduplication");
+          throw new Error("TWITCH_TOKENS must never be written for deduplication");
         }
       },
       TWITCH_REMINDERS_DB: {
@@ -172,7 +172,7 @@ test("Twitch rejecting is_sent does not write sent marker", async () => {
     const env = {
       ...identityEnv,
       TWITCH_CLIENT_ID: "client-id",
-      MICHANBOT_TOKENS: {
+      TWITCH_TOKENS: {
         async get(key) {
           return key === "bot_oauth"
             ? { access_token: "cached", expires_at: Date.now() + 3600000 }

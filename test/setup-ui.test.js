@@ -68,10 +68,10 @@ function createSetupEnv(overrides = {}) {
     TWITCH_BOT_LOGIN: "",
     TWITCH_REDIRECT_URI: "",
     TWITCH_CONFIG: createMockKv(),
-    MICHANBOT_TOKENS: createMockKv(),
+    TWITCH_TOKENS: createMockKv(),
     TWITCH_REMINDERS_DB: createMockD1(),
-    MICHANBOT_QUEUE: { async send() {} },
-    MICHANBOT_BRAIN: { async generateText() { return { text: "ok", model: "test" }; } },
+    REPLY_QUEUE: { async send() {} },
+    BRAIN_SERVICE: { async generateText() { return { text: "ok", model: "test" }; } },
     ...overrides
   };
 }
@@ -261,8 +261,8 @@ test("full non-tech /setup flow resolves IDs via Helix, saves KV, registers Even
   assert.match(prematureBody.error, /Main Streamer OAuth/);
   assert.match(prematureBody.error, /Chat EventSub/);
 
-  // Simulate Bot OAuth completion in MICHANBOT_TOKENS KV.
-  await env.MICHANBOT_TOKENS.put("bot_oauth", JSON.stringify({
+  // Simulate Bot OAuth completion in TWITCH_TOKENS KV.
+  await env.TWITCH_TOKENS.put("bot_oauth", JSON.stringify({
     access_token: "bot-secret-access-token",
     refresh_token: "bot-secret-refresh-token",
     expires_at: Date.now() + 3600_000,

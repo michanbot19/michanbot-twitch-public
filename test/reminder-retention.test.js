@@ -152,10 +152,10 @@ test("successful reminder stays sent even if later independent cleanup fails", a
       features: JSON.stringify({ reminders: { enabled: true } })
     }),
     TWITCH_REMINDERS_DB: db,
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get() { return { access_token: "cached", expires_at: Date.now() + 3600000 }; }
     },
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() {
         return { text: "มาพักสายตาและจิบน้ำกันหน่อยนะคะ", model: "test" };
       }

@@ -38,7 +38,7 @@ function createAdminEnv(overrides = {}) {
     TWITCH_CONFIG: createMockKv({
       instructions: "SECRET_TWITCH_INSTRUCTIONS_DO_NOT_LEAK"
     }),
-    MICHANBOT_TOKENS: createMockKv({
+    TWITCH_TOKENS: createMockKv({
       bot_oauth: JSON.stringify({
         access_token: "bot-oauth-token-never-leak",
         refresh_token: "bot-refresh-token-never-leak",
@@ -55,8 +55,8 @@ function createAdminEnv(overrides = {}) {
         };
       }
     },
-    MICHANBOT_QUEUE: { async send() {} },
-    MICHANBOT_BRAIN: {
+    REPLY_QUEUE: { async send() {} },
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "gemini-primary" }; },
       async getHealthDiagnostics() {
         return {
@@ -257,7 +257,7 @@ test("GET /admin/api/debug/health reports healthy Twitch + Brain status without 
 
 test("GET /admin/api/debug/health catches wrong bot OAuth account, revoked EventSub, and Twitch↔Brain BOT_LOGIN mismatch", async () => {
   const env = createAdminEnv({
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; },
       async getHealthDiagnostics() {
         return {
@@ -318,7 +318,7 @@ test("GET /admin/api/debug/health catches wrong bot OAuth account, revoked Event
 
 test("GET /admin/api/debug/health flags outdated EventSub account condition and missing OAuth chat scopes", async () => {
   const env = createAdminEnv({
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; }
       // Simulates older Brain Worker without getHealthDiagnostics RPC
     }
@@ -366,7 +366,7 @@ test("POST /admin/api/debug/test-reply runs full end-to-end test, attaches emote
       instructions: "Friendly Twitch bot instructions",
       emotes: JSON.stringify({ sampleWave: "waving hello" })
     }),
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; },
       async diagnoseTwitchReply(input) {
         receivedInputs.push(input);
@@ -411,9 +411,86 @@ test("POST /admin/api/debug/test-reply runs full end-to-end test, attaches emote
   assert.match(result.chatEventSubWarning, /channel\.chat\.message/);
 
   assert.equal(receivedInputs.length, 1);
-  assert.equal(receivedInputs[0].username, identity.broadcasterLogin);
-  assert.equal(receivedInputs[0].channelId, identity.broadcasterId);
-  assert.match(receivedInputs[0].supplementaryContext || "", /sampleWave/);
+  assert.equal(receivedInputs[0].botLogin, identity.botLogin);
+  assert.equal(receivedInputs[0].skipDelivery, true);
+  assert.ok(Array.isArray(receivedInputs[0].platformContextEntries));
+  assert.equal(receivedInputs[0].platformContextEntries[0].type, "platform_instructions");
+  assert.equal(receivedInputs[0].message.username, identity.broadcasterLogin);
+  assert.equal(receivedInputs[0].message.channelId, identity.broadcasterId);
+  assert.match(receivedInputs[0].message.supplementaryContext || "", /sampleWave/);
+});
+
+test("POST /admin/api/debug/test-reply delivers locally when Brain returns readyForDelivery and classifies Twitch drop reasons", async () => {
+  const env = createAdminEnv({
+    TWITCH_REMINDERS_DB: {
+      prepare(sql) {
+        return {
+          bind() { return this; },
+          async run() { return { meta: { changes: 0 } }; },
+          async all() {
+            return sql.includes("SELECT 1") ? { results: [{ 1: 1 }] } : { results: [] };
+          }
+        };
+      }
+    },
+    BRAIN_SERVICE: {
+      async generateText() { return { text: "ok", model: "m" }; },
+      async diagnoseTwitchReply() {
+        return {
+          ok: true,
+          failedStage: null,
+          reason: "Generated reply with gemini-primary (ready for Twitch chat delivery).",
+          replyText: "Hello from one-way Brain!",
+          model: "gemini-primary",
+          delivered: false,
+          readyForDelivery: true,
+          twitchMessageId: null,
+          botLogin: identity.botLogin,
+          totalDurationMs: 120,
+          modelAttempts: [],
+          steps: [
+            { id: "gemini_generation", label: "Gemini AI Reply Generation", status: "ok", summary: "Generated with gemini-primary." }
+          ]
+        };
+      }
+    }
+  });
+
+  const oldFetch = globalThis.fetch;
+  let mode = "ok";
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.startsWith("https://api.twitch.tv/helix/chat/messages")) {
+      if (mode === "ok") {
+        return Response.json({ data: [{ is_sent: true, message_id: "local-tw-77" }] });
+      }
+      return Response.json({ data: [{ is_sent: false, drop_reason: { code: "msg_banned", message: "banned" } }] });
+    }
+    return createDebugFetch()(url);
+  };
+
+  try {
+    const cookie = await unlockAdmin(env);
+    const okRes = await authedRequest(env, "/admin/api/debug/test-reply", "POST", cookie, {}, createDebugFetch());
+    const okData = await okRes.json();
+    assert.equal(okData.ok, true);
+    assert.equal(okData.delivered, true);
+    assert.equal(okData.twitchMessageId, "local-tw-77");
+    assert.equal(okData.replyText, "Hello from one-way Brain!");
+    assert.equal(okData.steps.at(-1).id, "twitch_delivery");
+    assert.equal(okData.steps.at(-1).status, "ok");
+
+    mode = "drop";
+    const dropRes = await authedRequest(env, "/admin/api/debug/test-reply", "POST", cookie, {}, createDebugFetch());
+    const dropData = await dropRes.json();
+    assert.equal(dropData.ok, false);
+    assert.equal(dropData.failedStage, "twitch_delivery");
+    assert.equal(dropData.delivered, false);
+    assert.match(dropData.reason, /dropped the chat message/i);
+    assert.match(dropData.fix, /\/mod/i);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
 });
 
 test("POST /admin/api/debug/test-reply fails cleanly at Twitch preflight when instructions are missing and when Brain RPC is missing", async () => {
@@ -430,7 +507,7 @@ test("POST /admin/api/debug/test-reply fails cleanly at Twitch preflight when in
 
   // 2. Brain Worker not updated yet (missing diagnoseTwitchReply)
   const oldBrainEnv = createAdminEnv({
-    MICHANBOT_BRAIN: {
+    BRAIN_SERVICE: {
       async generateText() { return { text: "ok", model: "m" }; }
     }
   });
@@ -439,7 +516,7 @@ test("POST /admin/api/debug/test-reply fails cleanly at Twitch preflight when in
   const data2 = await res2.json();
   assert.equal(data2.ok, false);
   assert.equal(data2.failedStage, "brain_rpc");
-  assert.match(data2.fix, /michanbot-brain/i);
+  assert.match(data2.fix, /Brain Worker/i);
 });
 
 test("Debug diagnostics report Core master switch OFF as a failure and Mention Replies OFF as a warning", async () => {

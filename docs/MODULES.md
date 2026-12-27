@@ -2,8 +2,10 @@
 
 `michanbot-twitch` separates transport, configuration, and feature modules under strict TypeScript (`src/`):
 
-- `src/worker.ts` / `src/worker-core.ts` — HTTP router (`/`, `/twitch`, `/oauth/*`, `/setup`, `/admin`), Cron dispatcher, and private RPC entrypoint (`deliverReply`, `deliverDiagnosticFailure`, `getBrainInstructions`, `getContextEntries`, `getViewerBroadcastLanguage`).
+- `src/worker.ts` / `src/worker-core.ts` — HTTP router (`/`, `/twitch`, `/oauth/*`, `/setup`, `/admin`), Queue consumer (`queue()`), Cron dispatcher, and legacy transitional RPC entrypoint (`deliverReply`, `deliverDiagnosticFailure`, `getBrainInstructions`, `getContextEntries`, `getViewerBroadcastLanguage`).
+- `src/config/` — Binding helpers (`bindings.ts` for `BRAIN_SERVICE`, `REPLY_QUEUE`, `TWITCH_TOKENS`) and KV/Wrangler identity helpers (`identity.ts`).
 - `src/eventsub/` — HMAC-SHA256 webhook verification (`signature.ts`), EventSub normalization (`normalize.ts`), D1-backed enqueue deduplication & queue publishing (`queue.ts`), and webhook handler (`webhook.ts`).
+- `src/queue/` — One-way Cloudflare Queue consumer (`consumer.ts`) that loads Twitch platform context, invokes Brain's `processTwitchMessage()` / `finalizeTwitchDelivery()` RPCs, resolves broadcast-language continuations locally, and dispatches replies/diagnostics.
 - `src/delivery/` — Chat reply validation (`validate.ts`), D1-backed delivery deduplication (`dedup.ts` → `twitch_message_dedup`), Twitch Helix send (`twitch.ts`), opt-in diagnostic failure delivery (`diagnostic.ts`), emote reply sanitization, and orchestration (`service.ts`).
 - `src/reminders/` — Configurable stream break reminder settings (`config.ts`, ON by default), timing (`timing.ts`), persona-neutral language-aware prompt (`prompt.ts`), D1 claim/history repository (`repository.ts`), live-stream check (`twitch.ts`), orchestrator (`service.ts`), cron schedule (`schedule.ts`), and daily D1 cleanup (`cleanup.ts` — purges both 30-day `twitch_break_reminders` and expired `twitch_message_dedup` rows).
 - `src/emotes/` — Channel emote glossary matching (`glossary.ts`) and Twitch-verified Emote Replies via `Get User Emotes` (`usage.ts`).

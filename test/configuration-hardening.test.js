@@ -84,12 +84,12 @@ test("missing secrets produce actionable, value-free setup instructions", () => 
 
 test("OAuth start validates configuration before touching KV or issuing redirect", async () => {
   const kv = { async put() { throw new Error("should not write state"); } };
-  await assert.rejects(startOAuth({ ...identityEnv, TWITCH_REDIRECT_URI: "https://example.test/oauth/callback", MICHANBOT_TOKENS: kv }),
+  await assert.rejects(startOAuth({ ...identityEnv, TWITCH_REDIRECT_URI: "https://example.test/oauth/callback", TWITCH_TOKENS: kv }),
     /TWITCH_CLIENT_ID is missing or empty/);
-  await assert.rejects(startOAuth({ ...identityEnv, TWITCH_CLIENT_ID: "client", MICHANBOT_TOKENS: kv }),
+  await assert.rejects(startOAuth({ ...identityEnv, TWITCH_CLIENT_ID: "client", TWITCH_TOKENS: kv }),
     /TWITCH_REDIRECT_URI is missing or empty/);
   await assert.rejects(startOAuth({ ...identityEnv, TWITCH_CLIENT_ID: "client", TWITCH_REDIRECT_URI: "https://example.test/oauth/callback" }),
-    /MICHANBOT_TOKENS binding is missing or invalid/);
+    /TWITCH_TOKENS binding is missing or invalid/);
 });
 
 test("OAuth callback preserves a valid one-time state if required credentials are absent", async () => {
@@ -98,7 +98,7 @@ test("OAuth callback preserves a valid one-time state if required credentials ar
     ...identityEnv,
     TWITCH_CLIENT_ID: "client",
     TWITCH_REDIRECT_URI: "https://example.test/oauth/callback",
-    MICHANBOT_TOKENS: {
+    TWITCH_TOKENS: {
       async get() { return "1"; },
       async delete() { writes.push("deleted"); },
       async put() { writes.push("put"); }
@@ -115,11 +115,11 @@ test("cached OAuth token needs no refresh secret but expired token fails before 
   const original = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("should not contact Twitch"); };
   try {
-    const cached = { MICHANBOT_TOKENS: { async get() {
+    const cached = { TWITCH_TOKENS: { async get() {
       return { access_token: "cached", expires_at: Date.now() + 3600000 };
     } } };
     assert.equal(await getBotAccessToken(cached), "cached");
-    const expired = { TWITCH_CLIENT_ID: "client", MICHANBOT_TOKENS: { async get() {
+    const expired = { TWITCH_CLIENT_ID: "client", TWITCH_TOKENS: { async get() {
       return { access_token: "old", refresh_token: "refresh", expires_at: 1 };
     } } };
     await assert.rejects(getBotAccessToken(expired), /TWITCH_CLIENT_SECRET is missing or empty/);
@@ -139,8 +139,8 @@ test("EventSub health GET remains accessible without a secret, POST fails with s
 });
 
 test("missing KV and Queue bindings fail with concrete Wrangler sections", () => {
-  assert.throws(() => requireBindingMethod(undefined, "MICHANBOT_TOKENS", "get", "kv_namespaces"),
-    /MICHANBOT_TOKENS.*kv_namespaces/);
-  assert.throws(() => requireBindingMethod({}, "MICHANBOT_QUEUE", "send", "queues.producers"),
-    /MICHANBOT_QUEUE.*queues.producers/);
+  assert.throws(() => requireBindingMethod(undefined, "TWITCH_TOKENS", "get", "kv_namespaces"),
+    /TWITCH_TOKENS.*kv_namespaces/);
+  assert.throws(() => requireBindingMethod({}, "REPLY_QUEUE", "send", "queues.producers"),
+    /REPLY_QUEUE.*queues.producers/);
 });
