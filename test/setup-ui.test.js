@@ -118,7 +118,10 @@ test("/setup requires valid SETUP_TOKEN, enforces CSRF, sets HttpOnly Secure coo
   assert.equal(unlockPage.headers.get("Cache-Control"), "no-store");
   assert.equal(unlockPage.headers.get("X-Frame-Options"), "DENY");
   assert.match(unlockPage.headers.get("Content-Security-Policy") || "", /frame-ancestors 'none'/);
-  assert.match(await unlockPage.text(), /Unlock Setup Wizard/);
+  const unlockHtml = await unlockPage.text();
+  assert.match(unlockHtml, /Twitch Bot Setup/);
+  assert.match(unlockHtml, /Unlock Setup Wizard/);
+  assert.doesNotMatch(unlockHtml, /MiChanBot/);
 
   // Unauthenticated status API returns 401.
   const statusUrl = new URL(`${ORIGIN}/setup/api/status`);
@@ -157,7 +160,16 @@ test("/setup requires valid SETUP_TOKEN, enforces CSRF, sets HttpOnly Secure coo
     env
   );
   assert.equal(wizardPage.status, 200);
-  assert.match(await wizardPage.text(), /MiChanBot Twitch Setup Wizard/);
+  const wizardHtml = await wizardPage.text();
+  assert.match(wizardHtml, /Twitch Bot Setup Wizard/);
+  assert.doesNotMatch(wizardHtml, /MiChanBot/);
+  assert.match(wizardHtml, /id="refresh-oauth-btn"/);
+  assert.match(wizardHtml, /id="oauth-msg"/);
+  assert.match(wizardHtml, /visibilitychange/);
+  assert.match(wizardHtml, /window\.addEventListener\("focus"/);
+  const wizardScript = wizardHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(wizardScript);
+  assert.doesNotThrow(() => new Function(wizardScript), "setup wizard script must be valid JS");
 
   // Tampered cookie is rejected.
   const tampered = await handleSetupRequest(

@@ -29,8 +29,8 @@ const SETUP_PAGE_STYLES = `
 
 export function renderSetupUnlockHtml(): string {
   return renderUnlockPage({
-    title: "MiChanBot Twitch Setup — Unlock",
-    heading: "MiChanBot Twitch Setup",
+    title: "Twitch Bot Setup — Unlock",
+    heading: "Twitch Bot Setup",
     descriptionHtml:
       "Enter the one-time <code>SETUP_TOKEN</code> passphrase you configured in Cloudflare Dashboard (<strong>Workers &amp; Pages &rarr; your Worker &rarr; Settings &rarr; Variables and Secrets</strong>).",
     secondaryHtml: "Once you finish setup, this page permanently self-destructs and returns HTTP 404.",
@@ -51,14 +51,14 @@ export function renderSetupWizardHtml(): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MiChanBot Twitch Setup Wizard</title>
+  <title>Twitch Bot Setup Wizard</title>
   <style>${UI_BASE_STYLES}${SETUP_PAGE_STYLES}</style>
 </head>
 <body>
   <div class="wrap-setup" id="wizard-root">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
       <div>
-        <h1>MiChanBot Twitch Setup Wizard</h1>
+        <h1>Twitch Bot Setup Wizard</h1>
         <p>Follow steps 1 through 6 in order. No terminal commands required — click <strong>Finish &amp; Self-Destruct</strong> when done.</p>
       </div>
       <div class="btn-row" style="margin-top:0;">
@@ -157,6 +157,11 @@ export function renderSetupWizardHtml(): string {
           <p style="font-size:0.82rem;">Optional: run <code>/mod &lt;bot_name&gt;</code> in your channel chat so slow/follower-only mode never drops replies.</p>
         </div>
       </div>
+      <div class="btn-row" style="margin-top:14px;align-items:center;">
+        <button type="button" class="secondary" id="refresh-oauth-btn">Refresh OAuth Status</button>
+        <span style="font-size:0.84rem;color:var(--muted);">Status also refreshes automatically when you return to this tab.</span>
+      </div>
+      <div class="msg" id="oauth-msg"></div>
     </div>
 
     <!-- Step 5: 1-Click EventSub -->
@@ -210,7 +215,10 @@ export function renderSetupWizardHtml(): string {
     ].join("\\n");
 
     const headers = { "Content-Type": "application/json", "X-Requested-With": "michanbot-setup" };
+    const AUTO_REFRESH_DEBOUNCE_MS = 1500;
     let lastStatus = null;
+    let statusLoadInFlight = null;
+    let lastStatusRefreshAt = 0;
 
     function setPill(id, ok, okText, failText, warnMode) {
       const el = document.getElementById(id);
@@ -243,9 +251,18 @@ export function renderSetupWizardHtml(): string {
       return data;
     }
 
-    async function loadStatus() {
+    function loadStatus() {
+      if (statusLoadInFlight) return statusLoadInFlight;
+      statusLoadInFlight = loadStatusOnce().finally(() => {
+        lastStatusRefreshAt = Date.now();
+        statusLoadInFlight = null;
+      });
+      return statusLoadInFlight;
+    }
+
+    async function loadStatusOnce() {
       const s = await api("/setup/api/status", "GET");
-      if (!s) return;
+      if (!s) return null;
       lastStatus = s;
 
       document.getElementById("callback-url").value = s.callbackUrl;
@@ -299,9 +316,15 @@ export function renderSetupWizardHtml(): string {
         "badge-oauth",
         s.botOAuth.connected && broadcasterAuthorized,
         "Both connected",
-        s.botOAuth.connected ? "Broadcaster needed" : "Action needed",
+        s.botOAuth.connected
+          ? "Broadcaster needed"
+          : (broadcasterAuthorized ? "Bot needed" : "Action needed"),
         true
       );
+      const oauthMsgEl = document.getElementById("oauth-msg");
+      if (oauthMsgEl && oauthMsgEl.textContent && s.botOAuth.connected && broadcasterAuthorized) {
+        setMsg("oauth-msg", "Both Twitch accounts are connected!", false);
+      }
 
       const chatSub = s.eventsub.chatMessage;
       const redSub = s.eventsub.redemptions;
@@ -311,6 +334,7 @@ export function renderSetupWizardHtml(): string {
       if (s.eventsub.error) {
         setMsg("eventsub-msg", s.eventsub.error, true);
       }
+      return s;
     }
 
     document.querySelectorAll("[data-copy]").forEach((btn) => {
@@ -330,6 +354,31 @@ export function renderSetupWizardHtml(): string {
 
     document.getElementById("refresh-all-btn").addEventListener("click", () => {
       loadStatus().catch((err) => setMsg("complete-msg", err.message, true));
+    });
+
+    document.getElementById("refresh-oauth-btn").addEventListener("click", async () => {
+      const btn = document.getElementById("refresh-oauth-btn");
+      btn.disabled = true;
+      setMsg("oauth-msg", "Checking Twitch OAuth status...", false);
+      try {
+        const s = await loadStatus();
+        if (!s) return;
+        const botConnected = Boolean(s.botOAuth && s.botOAuth.connected);
+        const broadcasterAuthorized = Boolean(s.broadcasterOAuth && s.broadcasterOAuth.authorized);
+        if (botConnected && broadcasterAuthorized) {
+          setMsg("oauth-msg", "Both Twitch accounts are connected!", false);
+        } else if (botConnected) {
+          setMsg("oauth-msg", "Bot Account connected. Still waiting for Main Streamer authorization.", true);
+        } else if (broadcasterAuthorized) {
+          setMsg("oauth-msg", "Main Streamer authorized. Still waiting for Bot Account OAuth.", true);
+        } else {
+          setMsg("oauth-msg", "Neither Twitch account is connected yet.", true);
+        }
+      } catch (err) {
+        setMsg("oauth-msg", err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     document.getElementById("logout-btn").addEventListener("click", async () => {
@@ -420,6 +469,21 @@ export function renderSetupWizardHtml(): string {
         btn.disabled = false;
       }
     });
+
+    function maybeAutoRefreshStatus() {
+      if (document.visibilityState === "hidden") return;
+      const wizardRoot = document.getElementById("wizard-root");
+      if (!wizardRoot || wizardRoot.classList.contains("hidden")) return;
+      if (Date.now() - lastStatusRefreshAt < AUTO_REFRESH_DEBOUNCE_MS) return;
+      loadStatus().catch(() => {});
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        maybeAutoRefreshStatus();
+      }
+    });
+    window.addEventListener("focus", maybeAutoRefreshStatus);
 
     loadStatus().catch((err) => setMsg("complete-msg", err.message, true));
   </script>
