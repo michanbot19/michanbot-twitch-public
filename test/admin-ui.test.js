@@ -207,7 +207,9 @@ test("/admin enforces auth/CSRF/CSP, serves simplified sidebar UI without Reload
   assert.equal(unlockPage.headers.get("X-Frame-Options"), "DENY");
   assert.match(unlockPage.headers.get("Content-Security-Policy") || "", /img-src https:\/\/static-cdn\.jtvnw\.net data:/);
   const unlockHtml = await unlockPage.text();
+  assert.match(unlockHtml, /Twitch Bot Admin/);
   assert.match(unlockHtml, /Unlock Admin Panel/);
+  assert.doesNotMatch(unlockHtml, /MiChanBot/);
   const unlockScript = unlockHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(unlockScript);
   assert.doesNotThrow(() => new Function(unlockScript), "unlock script must be valid JS");
@@ -236,6 +238,9 @@ test("/admin enforces auth/CSRF/CSP, serves simplified sidebar UI without Reload
   );
   assert.equal(dashPage.status, 200);
   const dashHtml = await dashPage.text();
+  assert.match(dashHtml, /<title>Twitch Bot Admin<\/title>/);
+  assert.match(dashHtml, /id="sidebar-brand-title">Twitch Bot<\/div>/);
+  assert.doesNotMatch(dashHtml, /MiChanBot/);
   assert.match(dashHtml, /Core/);
   assert.match(dashHtml, /id="nav-features-group"/);
   assert.match(dashHtml, /class="nav-group-label">Features<\/div>/);
@@ -320,7 +325,8 @@ test("/admin enforces auth/CSRF/CSP, serves simplified sidebar UI without Reload
   assert.doesNotThrow(() => new Function(dashScript), "dashboard script must be valid JS");
 
   // Tampered cookie is rejected.
-  assert.equal((await authedRequest(env, "/admin/api/config", "GET", cookie.slice(0, -2) + "ff")).status, 401);
+  const tamperedCookie = cookie.slice(0, -2) + (cookie.endsWith("ff") ? "00" : "ff");
+  assert.equal((await authedRequest(env, "/admin/api/config", "GET", tamperedCookie)).status, 401);
 });
 
 test("/admin returns Twitch avatars for connected accounts, defaults Core/Mentions/Emotes ON, and handles per-feature Point Redemption toggle with permission popup", async () => {

@@ -12,14 +12,14 @@ Sign in to <https://dash.cloudflare.com/> (same account as Brain):
 
 1. Open **[Compute & AI → Queues](https://dash.cloudflare.com/?to=/:account/workers/queues)**.
 2. Click **Create queue**, name it (for example `my-bot-replies`), and click **Create queue**.
-3. Save that exact Queue name—your Twitch Worker acts as both the **producer** and **consumer** of this queue.
+3. Save that exact Queue name (no Queue ID is needed)—your Twitch Worker uses the name for both the **producer** and **consumer** of this queue.
 
 ### B. Create 2 KV Namespaces
 
 1. Open **[Storage & Databases → Workers KV](https://dash.cloudflare.com/?to=/:account/workers/kv/namespaces)**.
-2. Click **Create instance** (or **Create a namespace**) and create:
-   - **`my-bot-twitch-tokens`** *(stores your bot's Twitch OAuth tokens; bound as `TWITCH_TOKENS`)* → copy its 32-character **Namespace ID**.
-   - **`my-bot-twitch-config`** *(stores your Twitch instructions, emotes, and settings; bound as `TWITCH_CONFIG`)* → copy its 32-character **Namespace ID**.
+2. Click **Create instance** (or **Create a namespace**) and create two namespaces:
+   - **`my-bot-twitch-tokens`** *(stores your bot's Twitch OAuth tokens)* → copy its 32-character **Namespace ID**.
+   - **`my-bot-twitch-config`** *(stores your Twitch instructions, emotes, and settings)* → copy its 32-character **Namespace ID**.
 
 ### C. Create 1 D1 Database
 
@@ -61,7 +61,7 @@ Sign in to <https://dash.cloudflare.com/> (same account as Brain):
 
 ## Quick check before Step 3
 
-- [ ] Your Queue, both KV namespaces (`TWITCH_TOKENS` and `TWITCH_CONFIG`), and your D1 database appear in Cloudflare Dashboard
+- [ ] Your Queue, both KV namespaces (tokens and config), and your D1 database appear in Cloudflare Dashboard
 - [ ] Your private GitHub repo has `wrangler.jsonc` saved with your Worker name, Brain Worker name, matching producer + consumer Queue name, both KV IDs, and D1 Database ID (and with the five optional `TWITCH_*` identity/redirect vars left commented out for `/setup`)
 
 **Next:** [Step 3 — Deploy & Run the Built-In `/setup` Wizard](03-deploy-and-oauth.md) *(~15–20 min)*

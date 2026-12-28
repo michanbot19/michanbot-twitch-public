@@ -138,6 +138,15 @@ export const ADMIN_ACCOUNTS_SCRIPT = `
       const cfg = state.config;
       if (!cfg) return;
 
+      const botBrand = (cfg.accounts && cfg.accounts.bot && (cfg.accounts.bot.displayName || cfg.accounts.bot.login))
+        || (cfg.identity && cfg.identity.botLogin)
+        || "Twitch Bot";
+      const brandTitleEl = document.getElementById("sidebar-brand-title");
+      if (brandTitleEl) {
+        brandTitleEl.textContent = botBrand;
+      }
+      document.title = botBrand === "Twitch Bot" ? "Twitch Bot Admin" : (botBrand + " — Twitch Admin");
+
       const grid = document.getElementById("accounts-grid");
       grid.textContent = "";
       renderAccountCard(grid, "Streamer Account", cfg.accounts.broadcaster, false);

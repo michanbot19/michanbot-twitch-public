@@ -13,8 +13,8 @@ import { ADMIN_DEVELOPER_SCRIPT } from "./client-developer.ts";
 
 export function renderAdminUnlockHtml(): string {
   return renderUnlockPage({
-    title: "MiChanBot Twitch Admin — Unlock",
-    heading: "MiChanBot Twitch Admin",
+    title: "Twitch Bot Admin — Unlock",
+    heading: "Twitch Bot Admin",
     descriptionHtml:
       "Sign in with your <code>ADMIN_TOKEN</code> secret configured in Cloudflare Dashboard (<strong>Workers &amp; Pages &rarr; your Worker &rarr; Settings &rarr; Variables and Secrets</strong>).",
     tokenLabelHtml: "Admin Passphrase (<code>ADMIN_TOKEN</code>)",
@@ -34,7 +34,7 @@ export function renderAdminDashboardHtml(): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MiChanBot Twitch Admin</title>
+  <title>Twitch Bot Admin</title>
   <style>${UI_BASE_STYLES}${ADMIN_PAGE_STYLES}</style>
 </head>
 <body>
@@ -44,7 +44,7 @@ export function renderAdminDashboardHtml(): string {
       <div class="sidebar-brand">
         <span class="brand-dot"></span>
         <div>
-          <div class="sidebar-brand-title">MiChanBot</div>
+          <div class="sidebar-brand-title" id="sidebar-brand-title">Twitch Bot</div>
           <div class="sidebar-brand-sub">Twitch Admin</div>
         </div>
       </div>
