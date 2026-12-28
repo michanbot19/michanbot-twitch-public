@@ -47,7 +47,7 @@ Both Workers live in the same Cloudflare account: **`michanbot-twitch`** connect
 ## Good to know
 
 - **AI-driven implementation:** I only maintain the overall development direction and architecture. The detailed implementation is mainly driven by AI—correctness and security aren't guaranteed, so please review and use it at your own risk.
-- **Requires `michanbot-brain`:** Both Workers must be deployed in the same Cloudflare account. Optional extensions (`michanbot-discord-public`, `michanbot-monitor-public`) are completely optional and not required.
+- **Requires `michanbot-brain`:** Both Workers must be deployed in the same Cloudflare account. Optional extensions (**MiChanBot Discord** and **MiChanBot Monitor**, coming soon) are completely optional and not required to run the Twitch bot.
 - **No stream vision or audio:** The bot only knows whether your stream is live or offline—it cannot see your screen or hear stream audio.
 - **Best-effort language detection:** The bot tries to guess the reply language from the message itself, recent chat, and channel info—which isn't always perfect. When unsure, it may fall back to your default language or answer in multiple languages. See [Language Detection](https://github.com/michanbot19/michanbot-brain-public/blob/main/docs/features/language-detection.md) for details.
 - **Only Twitch-verified usable emotes in bot replies:** Twitch's `Get User Emotes` API (`user:read:emotes`) confirms which emotes the bot account can actually send in your channel (global emotes, unlocked emotes, and channel follower emotes **only if the bot follows your channel**). If `user:read:emotes` isn't granted or Twitch can't be reached, the bot fails closed and uses zero emotes rather than printing broken emote codes.
@@ -80,7 +80,7 @@ Clones the repository locally, keeps your `wrangler.jsonc` **git-ignored** (`npm
 ## Links
 
 - **[MiChanBot Brain](https://github.com/michanbot19/michanbot-brain-public)** — Required AI backend (set this up first)
-- **Optional extensions:** [MiChanBot Discord](https://github.com/michanbot19/michanbot-discord-public) (Discord `@mention` replies) · [MiChanBot Monitor](https://github.com/michanbot19/michanbot-monitor-public) (automated health monitoring & alerts)
+- **Optional extensions *(not required)*:** **MiChanBot Discord** *(Coming soon — Discord `@mention` replies)* · **MiChanBot Monitor** *(Coming soon — automated health monitoring & alerts)*
 - [Feature requests & contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Privacy policy](PRIVACY.md) · [Security policy](SECURITY.md) · [MIT License](LICENSE)
 
